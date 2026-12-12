@@ -20,10 +20,12 @@ from typing import Any
 
 
 class ToolDenied(RuntimeError):
-    pass
+    """工具被网关拒绝（DENY / 审批不足 / 网关不可用，fail-closed）。"""
 
 
 class MCPGuardClient:
+    """MCP-Guard 的极薄客户端：一次工具调用 → 一次 check。"""
+
     def __init__(
         self,
         base_url: str,
@@ -41,6 +43,11 @@ class MCPGuardClient:
         identity: dict[str, Any] | None = None,
         approval: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        """请求一次网关决策；任何异常/非 200/非 allow 都抛 ToolDenied。
+
+        fail-closed 是刻意选择：网关不可用时宁可拒绝执行，也不放行。
+        例外：Guard 返回 approval_required 且本地审批 approved=true 时放行。
+        """
         payload = {
             "tool": tool,
             "arguments": arguments,
@@ -74,6 +81,8 @@ class MCPGuardClient:
 
 
 class GuardedToolRegistry:
+    """装饰器：只拦写工具（execute_action），读工具直接放行。"""
+
     def __init__(self, inner, guard: MCPGuardClient) -> None:
         self._inner = inner
         self._guard = guard
@@ -91,6 +100,11 @@ class GuardedToolRegistry:
         idem_key: str,
         approval: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        """先过 Guard 决策，再交给内层执行；Guard 拒绝则副作用不会发生。
+
+        角色从 SECOPS_MCP_GUARD_ROLES 读（默认 admin），
+        用于 Guard 的 G4（工具不在角色内）判断。
+        """
         roles = [
             role.strip()
             for role in os.environ.get("SECOPS_MCP_GUARD_ROLES", "admin").split(",")

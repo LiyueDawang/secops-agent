@@ -1,7 +1,13 @@
 """同步 MCP 客户端：在后台线程跑 asyncio，业务侧直接 call_tool。
 
-MCP SDK 是 async 的；分诊图是 sync 的。这里用“专用事件循环线程 + 常驻 session”
+MCP SDK 是 async 的；分诊图是 sync 的。这里用"专用事件循环线程 + 常驻 session"
 避免每次调用都重启 server。
+
+关键点：
+- 事件循环跑在独立 daemon 线程，主线程用 run_coroutine_threadsafe 提交调用；
+- 就绪用 threading.Event 同步，启动超时/启动异常都在 start() 抛；
+- 调用串行化（_call_lock）：MCP session 不是为并发调用设计的；
+- _parse_result 同时兼容 structuredContent 与纯文本 JSON 两种返回。
 """
 
 from __future__ import annotations
@@ -20,6 +26,8 @@ class MCPToolError(RuntimeError):
 
 
 class MCPToolClient:
+    """常驻 stdio MCP session 的同步封装（start/close/call_tool）。"""
+
     def __init__(
         self,
         command: str,
@@ -33,7 +41,7 @@ class MCPToolClient:
         self._timeout = timeout
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._run, name="mcp-client", daemon=True)
-        self._ready = threading.Event()
+        self._ready = threading.Event()  # 启动完成（成功或失败）都会 set
         self._stop: asyncio.Event | None = None
         self._session: ClientSession | None = None
         self._error: BaseException | None = None
@@ -41,6 +49,7 @@ class MCPToolClient:
 
     # -- 生命周期 ---------------------------------------------------------
     def start(self) -> "MCPToolClient":
+        """启动后台线程并等待 session 就绪；超时/异常直接抛给调用方。"""
         self._thread.start()
         if not self._ready.wait(self._timeout):
             raise TimeoutError("MCP server 启动超时")
@@ -49,6 +58,7 @@ class MCPToolClient:
         return self
 
     def _run(self) -> None:
+        """线程入口：建事件循环并跑 _main()，退出时关闭循环。"""
         asyncio.set_event_loop(self._loop)
         self._stop = asyncio.Event()
         try:
@@ -60,6 +70,7 @@ class MCPToolClient:
             self._loop.close()
 
     async def _main(self) -> None:
+        """async 主体：起 stdio server → initialize → 挂起等 stop 信号。"""
         params = StdioServerParameters(
             command=self._command, args=self._args, env=self._env
         )
@@ -76,6 +87,7 @@ class MCPToolClient:
             self._ready.set()
 
     def close(self) -> None:
+        """通知事件循环退出并 join 线程；兜底再 stop 一次。"""
         if self._stop is not None and self._thread.is_alive():
             try:
                 self._loop.call_soon_threadsafe(self._stop.set)
@@ -91,6 +103,7 @@ class MCPToolClient:
     def call_tool(
         self, name: str, arguments: dict[str, Any] | None = None
     ) -> dict[str, Any]:
+        """同步调用工具：把协程提交到后台循环，等结果（超时抛异常）。"""
         if self._session is None:
             raise RuntimeError("MCP client 未启动")
         with self._call_lock:
@@ -102,6 +115,11 @@ class MCPToolClient:
 
 
 def _parse_result(result: Any) -> dict[str, Any]:
+    """把 MCP 返回统一成 dict：优先 structuredContent，其次 JSON 文本。
+
+    server 可能返回三种形态：结构化 dict、JSON 字符串、纯文本；
+    解析失败不抛错（读工具），但 isError 一律抛 MCPToolError（写工具）。
+    """
     is_error = bool(
         getattr(result, "isError", False) or getattr(result, "is_error", False)
     )

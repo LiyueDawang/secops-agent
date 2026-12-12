@@ -5,6 +5,9 @@
 
 多进程安全：claim 用条件 update，只有一个 worker 能拿到同一 job；
 案件执行还有 Postgres advisory lock 兜底。
+
+边界：worker 崩溃后 job 会停在 running（没有 lease/超时回收），
+需要人工重入队或后续加 lease；--once 用于测试/演练。
 """
 
 from __future__ import annotations
@@ -21,6 +24,10 @@ from .app import build_app
 
 
 def process_once(app, worker_id: str = "worker") -> dict[str, Any] | None:
+    """领一个 job 并跑完；成功/失败都回写队列状态，异常不外抛。
+
+    返回 None 表示队列为空（--once 时打印 empty 后退出）。
+    """
     job = app.store.claim_case_job(worker_id)
     if job is None:
         return None
@@ -48,6 +55,7 @@ def process_once(app, worker_id: str = "worker") -> dict[str, Any] | None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI 入口：--once 跑一个 job 退出；否则按 interval 轮询。"""
     parser = argparse.ArgumentParser(description="SecOps 案件队列 worker")
     parser.add_argument(
         "--database",
@@ -72,6 +80,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps({"status": "empty"}, ensure_ascii=False))
             if args.once:
                 return 0
+            # 下限 0.2s：避免空队列时空转打满 CPU
             time.sleep(max(0.2, args.interval))
     finally:
         app.close()

@@ -42,6 +42,7 @@ def build_nodes(
     memory=None,
 ) -> dict[str, NodeFn]:
     def normalize(state: TriageState) -> dict[str, Any]:
+        """告警归一化：校验必填字段、补默认值；缺 rule/host 直接抛错（不猜）。"""
         alert = dict(state.get("alert") or {})
         # src_ip 不是必填：FIM、合规类告警本来就没有源 IP
         missing = [key for key in ("rule", "host") if not alert.get(key)]
@@ -55,6 +56,7 @@ def build_nodes(
         return {"alert": alert}
 
     def enrich(state: TriageState) -> dict[str, Any]:
+        """富化：查资产与 IOC 情报；失败由工具层保证返回 unknown 而不是抛错。"""
         alert = state["alert"]
         return {
             "asset": tools.asset_lookup(alert.get("host")),
@@ -63,6 +65,7 @@ def build_nodes(
         }
 
     def classify(state: TriageState) -> dict[str, Any]:
+        """分类：规则版（默认）或 OpenAI 兼容模型；输出 severity/TP/依据/用量。"""
         result = classifier.classify(
             state["alert"], state.get("asset", {}), state.get("intel", {})
         )
@@ -85,6 +88,7 @@ def build_nodes(
         return {"case_memory": prior}
 
     def retrieve(state: TriageState) -> dict[str, Any]:
+        """检索运行手册：用 rule/description/severity 拼 query，取 top3 进 state。"""
         if knowledge is None:
             return {"knowledge": []}
         alert = state["alert"]
@@ -95,6 +99,11 @@ def build_nodes(
         return {"knowledge": knowledge.search(query, top_k=3)}
 
     def decide(state: TriageState) -> dict[str, Any]:
+        """决策：规则类型定动作；高危且真阳性才走审批，其余关单/转调查。
+
+        动作原则见 _RULE_ACTIONS：能确定影响面的才自动处置（封 IP），
+        FIM/Web 先取证；没有处置目标时降级转人工，不硬执行。
+        """
         classification = state["classification"]
         alert = state["alert"]
         rule = str(alert.get("rule", "unknown"))
@@ -186,6 +195,11 @@ def build_nodes(
         return {"approval": answer}
 
     def execute(state: TriageState) -> dict[str, Any]:
+        """执行处置：只有审批通过才调工具；幂等键 = case_id:action_id。
+
+        审计带同一幂等键：节点重放（resume 会重放 approval 之后的节点）
+        不会写第二条 action_executed。
+        """
         approval = state.get("approval") or {}
         action = state["plan"]["action"]
 
@@ -210,6 +224,11 @@ def build_nodes(
         return {"action_result": result, "tools": [action["kind"]]}
 
     def finalize(state: TriageState) -> dict[str, Any]:
+        """结案：按 decision/approval 映射终态、写案件状态与 case_closed 审计。
+
+        终态语义：自动关单/调查后关闭=closed；批准执行=contained；
+        拒绝=rejected；无有效审批结论=timeout。
+        """
         plan = state["plan"]
         approval = state.get("approval") or {}
         classification = state.get("classification", {})
