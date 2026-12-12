@@ -13,7 +13,9 @@
 “我做一个安全运营的多 Agent 执行系统。模型只负责判断，能不能执行由网关决定：
 高危动作在图里 interrupt 等人批，批完从检查点恢复；工具走 MCP，必须带审批令牌；
 副作用用幂等台账保证 at-most-once；每次调用写哈希链审计；离线评测覆盖分类、严重度和动作。
-现在是 125 个测试通过（3 个外部服务测试按需跑），实验室 324 条真实告警跑通。”
+现在是 210 个用例（206 通过、4 个外部服务按需跑），实验室 324 条真实告警跑通。
+图之外还有上下文工程、意图路由、ReAct 循环、A2A 核心子集、MinerU 解析适配、
+Milvus/pgvector/memory 三种向量后端、prompt registry 和 SFT 数据管道。”
 
 ---
 
@@ -140,14 +142,44 @@ SSE 断线重连、OpenTelemetry/Jaeger、compose 一键起、MCP-Guard G1-G5 �
 22 条查询上哈希 hybrid Hit@1 1.0。
 也接了真实神经向量：nomic-embed-text 768 维（中文 0.864/0.955，偏英文），
 bge-m3 1024 维 + pgvector 上向量和 hybrid 都是 1.0，中文“审计链”不再错。
-接口留成 `search(query, top_k)`，换模型只改 `knowledge/` 这一层。
+接口留成 `search(query, top_k)`，换模型只改 `agent/rag/` 这一层。
 融合不只线性加权：还实现了 RRF（bm25/向量/exact-tag 三路多路召回，Σ1/(60+rank)，
 免归一化免调权重），22 条 query 上 RRF 与 RRF+同义词 query 扩展也都是 1.0；
 query 扩展是规则版（安全域同义词表，如 ssh↔sshd、brute force↔暴力破解），
 语义级改写（LLM/HyDE）是下一步，接口已留点。文档切块模块也写了：
 固定窗口/段落/标题/父子块四种策略，重叠与语义边界对齐，父子块按中点挂 parent_id。
+文档解析单独一层：MinerU 走 HTTP 适配（PDF/DOCX/OCR→Markdown），不可用时降级
+txt/md/pypdf；上传管道有类型/大小白名单、压缩包拒绝、文本截断和临时文件清理。
+向量库做了 memory/pgvector/Milvus 三种后端抽象（HNSW/COSINE），env 切换、缺配置明确报错。
+RAG 评估用 50 条标注集：Hit@1 1.0、context recall 1.0、context precision 0.363
+（top3 噪声比例，我没有把它说成 1.0）。
 边界：没有训练过的 cross-encoder；16 条语料太小，RRF 和线性加权打平是预期，
 我说的是“两条路都实现、都测、能对比”，不是 RRF 更强。”
+
+### Q13：上下文工程怎么做？
+
+“单独一层：`agent/context`。每条上下文带 kind/priority，按 token 预算裁剪：
+pinned（动作/目标/风险/审批证据）永远保留，其余按优先级丢，被裁的生成摘要。
+超预算时标 over_budget 而不是偷偷丢证据——审批人要知道系统参考了什么、裁了什么。
+token 估算是启发式的（CJK 1 字≈1 token），计费仍以 provider usage 为准。
+测试覆盖预算内不裁、超预算按序裁、审批证据不可裁、记忆上限。”
+
+### Q14：Agent 怎么避免死循环？
+
+“两层：ReAct 循环里 max_steps 是硬上限，重复动作检测更早——同一 (action, input)
+出现超过 max_repeats 次就终止；终止原因显式返回 final/max_steps/repeated_action/
+no_tool/planner_error，编排层据此降级或转人工。工具失败也分类处理：
+参数错/权限拒绝不重试，超时/网络最多重试一次，而且重试不绕过幂等台账——
+写工具的副作用只会发生一次。”
+
+### Q15：A2A 你实现到什么程度？
+
+“只实现核心子集，边界钉死：AgentCard（技能+输入输出 schema）、Task 生命周期
+（submitted→working→completed/failed，终态不可逆、幂等）、Message/Artifact
+（结构化 part 可校验）、显式 handoff 契约（只对 investigate 决策生效）。
+不做服务发现、流式、鉴权、多 Agent 互操作——这些和‘可控执行层’关系弱，
+收益低于成本，我写进 ADR。真实接入是调查子图：ReAct 做 asset→ioc→结论，
+artifact 回主流程；子图失败降级人工，不阻塞主链。”
 
 ### Q12：长期记忆怎么设计？
 
@@ -170,7 +202,9 @@ query 扩展是规则版（安全域同义词表，如 ssh↔sshd、brute force�
 4. 批准 → 展示动作执行、审计校验 OK；
 5. 打开运行轨迹 → 展示每个节点耗时、决策依据、命中的运行手册；
 6. 打开合规台 → 184 条发现、控制项覆盖、整改任务；
-7. 说一句：“高危动作不是模型执行的，是审批后带令牌执行的。”
+7. 现场改一个参数：把 `SECOPS_CONTEXT_BUDGET` 设成 1，审批卡片仍保留处置证据（上下文工程）；
+8. 设 `SECOPS_INVESTIGATION=1` 再跑一条 FIM → 展示调查子图 artifact（A2A handoff）；
+9. 说一句：“高危动作不是模型执行的，是审批后带令牌执行的。”
 
 ---
 
@@ -178,13 +212,19 @@ query 扩展是规则版（安全域同义词表，如 ssh↔sshd、brute force�
 
 - 基于 LangGraph 实现可恢复的 Agent 编排：审批中断/恢复、检查点续跑、节点重放幂等。
 - 设计 MCP 工具网关：HMAC 审批令牌绑定案件/工具/目标，高危动作 at-most-once。
-- 落地离线评测：分类 P/R、严重度、动作、规则映射与覆盖率，125 个自动化测试（3 个外部服务按需跑）。
+- 落地离线评测：分类 P/R、严重度、动作、规则映射与覆盖率，210 个用例（206 通过 + 4 外部服务按需跳过）。
 - 建 15 条 Agent 回归 + 三轮盲测：v1 13/15 抓两个缺口，v2/v3 均 15/15。
 - 实现 token/成本入 trace 与单次运行预算：超预算在节点边界中止，规则版为 0。
 - 实现离线 RAG：BM25 + 512 维哈希向量 + 线性 rerank，命中结果进入处置计划与审批摘要。
 - 实现 RRF 多路融合与规则版 query 扩展：三路召回 + 免归一化融合，22 条检索 query Hit@1 1.0。
 - 实现历史案件记忆注入：remember 节点召回同租户相似终态案件进审批上下文与审计，记忆只读不干预决策。
 - 实现文档切块模块：固定窗口/段落/标题/父子块四种策略，重叠与语义边界对齐。
+- 实现上下文工程：token 预算裁剪 + 摘要 + 审批证据不可裁，超预算显式标记。
+- 实现意图路由：规则优先 + LLM 可选 + 低置信兜底，路由建议写入案件状态。
+- 实现 ReAct 循环与工具失败矩阵：max_steps/重复动作/显式终止原因；重试不绕过幂等台账。
+- 实现 A2A 核心子集：AgentCard/Task 生命周期/Message-Artifact/显式 handoff，接入调查子图。
+- 实现 MinerU 解析适配 + 上传安全管道 + 50 条 RAG 评估集（context precision/recall）。
+- 实现向量库抽象（memory/pgvector/Milvus）与 LLM provider 抽象、prompt registry、SFT 数据管道（不训练）。
 - 实现 LLM 计费校准 CLI：真实 DeepSeek 3 次 51 tokens/$0.000016，分诊 classify 255 tokens/$0.000116。
 - 实现 SSE 流式节点事件与协作式取消：取消在节点边界生效，审计留痕，不硬杀线程。
 - 实现 Postgres checkpointer + 持久化队列 + 跨 worker 案件锁（pg advisory lock）。

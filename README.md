@@ -1,5 +1,8 @@
 # secops-agent · 安全运营多智能体
 
+> **定位：可恢复、可审计、可评测的 AI Agent 执行层**，安全运营是落地场景。
+> 架构：`agent/`（编排/工具/记忆/RAG/评测/护栏/可观测/LLM）→ `domain/security/`（接入/分诊/合规/域工具）→ `platform/`（存储/审计/API/认证/迁移），依赖单向。
+
 P1 竖切：**一条告警 → 归一化 → 富化 → 分类 → 决策 →（高危）人工审批 → 处置 → 审计落链**；
 P2：审批工作台（FastAPI + 页面）、Postgres/Alembic、超时扫描、MCP 工具网关；
 P3：SCA 合规发现分流、合规工作台与证据指纹；
@@ -14,12 +17,18 @@ P6.5：历史案件记忆注入（remember 节点 → 审批上下文/审计）�
 P7：向量召回 + 混合 rerank、盲测 v3、LLM 计费校准、真实神经 embedding + pgvector；
 P7.5：RRF 多路融合 + 多路召回（bm25/vector/exact-tag）+ 规则版 query 扩展；
 P7.6：文档切块模块（固定窗口/段落/标题/父子块）；
+P7.7：上下文工程（token 预算裁剪 + 摘要 + 审批证据不可裁）；
+P7.8：意图路由（规则优先 + LLM 可选 + 低置信兜底）；
 P8.1：Postgres checkpointer + 多 worker 分布式锁/队列；
 P8.2：bge-m3 多语言 embedding（1024 维） + pgvector；
 P8.3：SSE 持久化事件、Last-Event-ID 重连、多客户端；
 P8.4：OpenTelemetry 节点 span + Jaeger；
 P8.5：MCP-Guard 适配器（契约级）；
-P8.6：docker compose 一键部署（app + pgvector + Jaeger）。
+P8.6：docker compose 一键部署（app + pgvector + Jaeger）；
+P8.7：ReAct 循环（步数上限/重复动作检测/显式终止原因）+ 工具失败分类与重试矩阵；
+P8.8：A2A 核心子集（AgentCard/Task 生命周期/Message-Artifact/显式 handoff）+ 调查子图；
+P8.9：MinerU 解析适配 + 上传安全管道 + 50 条 RAG 评估集（context precision/recall）；
+P8.10：向量库抽象（memory/pgvector/Milvus）、LLM provider 抽象、prompt registry、SFT 数据管道（不训练）。
 
 这个项目不是“能演示”，而是先验证三个企业级约束：
 
@@ -27,7 +36,7 @@ P8.6：docker compose 一键部署（app + pgvector + Jaeger）。
 2. **动作只能执行一次**（进程崩了、消息重投都不能重复隔离主机）；
 3. **每一步都有可验真的审计**（改一条、删一条都能查出来）。
 
-> 当前状态：**125/125 测试通过**（11 分诊 + 18 接入 + 3 评测 + 9 API + 9 认证 + 6 MCP + 4 合规 + 4 轨迹 + 2 Agent 评测 + 3 盲测 + 3 策略修复 + 3 用量 + 5 知识库 + 3 计费校准 + 2 检索评测 + 4 embedding + 3 队列 + 2 SSE + 2 OTel + 4 MCP-Guard + 9 Postgres + 7 切块 + 7 RRF/query扩展 + 5 记忆；3 个外部服务测试按 env 跳过）；两进程演示跑通；容器版 Wazuh 实验室跑通 324 条真实告警；盲测 v1 13/15 抓缺口，v2/v3 均 15/15；Postgres checkpointer、跨 worker 锁/队列、bge-m3 1024 维 + pgvector、SSE 重连、Jaeger span、compose、MCP-Guard G1-G5、RRF 融合（22 条 query Hit@1 1.0）、历史案件记忆注入、文档切块均已验证。
+> 当前状态：**210 用例，206 通过 + 4 个外部服务测试按 env 跳过**（11 分诊 + 18 接入 + 3 评测 + 9 API + 9 认证 + 6 MCP + 4 合规 + 4 轨迹 + 2 Agent 评测 + 3 盲测 + 3 策略修复 + 3 用量 + 5 知识库 + 3 计费校准 + 2 检索评测 + 4 embedding + 3 队列 + 2 SSE + 2 OTel + 4 MCP-Guard + 9 Postgres + 7 切块 + 7 RRF/query扩展 + 5 记忆 + 1 分层检查 + 6 上下文 + 9 路由 + 8 ReAct + 7 工具失败 + 8 prompt/provider + 11 解析 + 4 RAG 指标 + 9 向量后端 + 10 A2A + 4 调查子图 + 5 SFT）；两进程演示跑通；容器版 Wazuh 实验室跑通 324 条真实告警；盲测 v1 13/15 抓缺口，v2/v3 均 15/15；Postgres checkpointer、跨 worker 锁/队列、bge-m3 1024 维 + pgvector、SSE 重连、Jaeger span、compose、MCP-Guard G1-G5、RRF 融合（22 条 query Hit@1 1.0）、历史案件记忆注入、上下文工程、意图路由、ReAct、A2A handoff、MinerU 适配、Milvus 后端均已验证。
 
 ---
 
@@ -97,6 +106,15 @@ demo.py / (P2 的 FastAPI)
 只认 `runtime/port.py` 里的 `AgentRuntime` 协议（`start / resume / snapshot`）。
 `remember` 把同租户相似历史案件（终态）注入审批上下文与审计链，只作证据、不改决策。
 
+图之外的 Agent 能力层（按需接入，不改变主链评测基线）：
+
+- **routing**：服务层在建案时给出 intent/route 建议，写入 `state.routing`；
+- **context**：`decide` 组装上下文（审批证据 pinned，超预算只裁低价值项），
+  结果进 `plan.context` 与审批卡片；
+- **A2A handoff + investigation**：`SECOPS_INVESTIGATION=1` 时 investigate 决策
+  委托调查子图（ReAct 取证），artifact 写入 `plan.investigation`，失败降级不阻塞主链；
+- **tools/errors**：失败分类 + 重试矩阵，写工具重试不绕过幂等台账。
+
 ---
 
 ## 3. 目录
@@ -104,91 +122,50 @@ demo.py / (P2 的 FastAPI)
 ```
 secops-agent/
 ├── demo.py                      # 两进程演示入口
-├── requirements.txt             # 直接依赖（锁定版本）
-├── requirements.lock.txt        # 全量冻结（90 个包）
+├── requirements.txt / requirements.lock.txt
 ├── Dockerfile                   # app 镜像（python:3.12-slim）
-├── docker-compose.yml           # app + pgvector + Jaeger
-├── alembic.ini
-├── migrations/                  # Alembic：0001 初始 / 0002 findings / 0003 users / 0004 controls+tasks / 0005 runs / 0006 usage / 0007 case_queue / 0008 run_events
-│   └── versions/
-├── docs/
-│   ├── interview-agent.md       # Agent 岗项目叙事 + 11 个高频问答
-│   ├── adr/0001-langgraph-for-agent-layer.md
-│   ├── adr/0002-postgres-and-alembic.md
-│   ├── adr/0003-mcp-tools-and-approval-token.md
-│   ├── adr/0004-compliance-findings-workflow.md
-│   ├── adr/0005-auth-rbac-tenant-isolation.md
-│   ├── adr/0006-controls-and-remediation-tasks.md
-│   ├── spike-report.md
-│   └── lab-run-20261207.md      # 容器版实验室实跑与四个踩坑
+├── docker-compose.yml           # app + pgvector + Jaeger（可选 milvus profile）
+├── alembic.ini                  # script_location = src/secops/platform/migrations
 ├── src/secops/
-│   ├── app.py                   # 装配根：store/审计/工具/图/运行时
-│   ├── store.py                 # SQLAlchemy：SQLite 开发 / Postgres 生产
-│   ├── audit.py                 # 哈希链（SHA-256，生产换 SM3 + 锚点）
-│   ├── tracing.py               # 节点级运行轨迹
-│   ├── observability.py         # OpenTelemetry 节点 span
-│   ├── cancellation.py          # 协作式取消注册表
-│   ├── worker.py                # 队列 worker（可多进程）
-│   ├── knowledge/               # 运行手册 + BM25 + 向量/pgvector + RRF 融合 + query 扩展 + 文档切块
-│   │   ├── runbooks.jsonl       # 16 条内部运行手册
-│   ├── llm/                     # 价格表与计费校准 CLI
-│   ├── models.py                # CaseStatus 等最薄模型
-│   ├── runtime/
-│   │   ├── port.py              # AgentRuntime 协议（业务只依赖它）
-│   │   └── langgraph_runtime.py # 唯一 import langgraph 的运行时文件
-│   ├── ingest/                  # Wazuh 告警接入
-│   │   ├── wazuh.py             # 归一化：rule/level/src_ip → 我们的 schema
-│   │   ├── collector.py         # 增量采集：文件偏移 / indexer 分页
-│   │   ├── replay.py            # 回放：告警 → 分诊 → predictions.jsonl
-│   │   └── cli.py               # python -m secops.ingest.cli
-│   ├── eval/                    # 离线评测
-│   │   ├── metrics.py           # precision/recall/severity/action/rule
-│   │   ├── agent.py             # Agent 级任务评测
-│   │   └── retrieval.py         # RAG Hit@1/Hit@3/MRR
-│   ├── api/                     # P2 审批 + P3 合规 + P4 认证
-│   │   ├── app.py               # FastAPI：案件/审批/审计/合规/用户
-│   │   ├── static/login.html    # 登录页
-│   │   ├── static/index.html    # 审批台
-│   │   ├── static/compliance.html  # 合规工作台
-│   │   ├── static/runs.html     # 运行轨迹时间线
-│   │   ├── main.py              # uvicorn 入口
-│   │   └── sweep.py             # 超时扫描 CLI
-│   ├── auth/                    # 密码哈希、token、RBAC 依赖、用户 CLI
-│   ├── compliance/              # 等保目录与 SCA→控制项映射
-│   ├── mcp_gateway/             # MCP 工具网关
-│   │   ├── tools_server.py      # asset/ioc/block_ip 三个工具（stdio）
-│   │   ├── approval.py          # HMAC 审批令牌
-│   │   ├── client.py            # 同步 MCP 客户端（后台事件循环）
-│   │   ├── guard.py             # MCP-Guard /api/gateway/check 适配器
-│   │   └── registry.py          # MCPToolRegistry（幂等 + 令牌）
-│   ├── tooling/                 # 本地工具实现与夹具
-│   └── agents/triage/
-│       ├── state.py             # TriageState
-│       ├── classifier.py        # 规则版（默认）+ OpenAI 兼容版（可选）
-│       ├── memory.py            # CaseMemory：历史案件召回（只读注入）
-│       ├── nodes.py             # 九个节点（含 remember / retrieve）
-│       ├── graph.py             # 装配与条件边
-│       └── service.py           # 业务用例
+│   ├── app.py                   # 装配根：唯一组合点（store/审计/工具/图/运行时）
+│   ├── agent/                   # ★ 可复用 Agent 执行层（面试主线）
+│   │   ├── runtime/             # AgentRuntime 协议 + LangGraph 适配
+│   │   ├── tools/               # MCP 网关：approval/client/guard/registry/errors
+│   │   ├── memory/              # CaseMemory（store-backed 历史案件召回）
+│   │   ├── context/             # 上下文工程：预算裁剪/摘要/审批证据不可裁
+│   │   ├── routing/             # 意图路由（规则 + LLM 可选 + 兜底）
+│   │   ├── react/               # ReAct 循环（max_steps/重复动作/终止原因）
+│   │   ├── rag/                 # bm25/vector/rrf/query_expansion/chunking/embeddings/pgvector
+│   │   │   ├── parsing/         # MinerU 适配 + 轻量降级 + 上传安全管道
+│   │   │   └── vector_backends/ # memory / pgvector / milvus
+│   │   ├── a2a/                 # AgentCard/Task 生命周期/Message-Artifact/handoff
+│   │   ├── eval/                # metrics/agent/retrieval/rag_metrics/sft_data
+│   │   ├── guardrails/          # 协作式取消
+│   │   ├── observability/       # 运行轨迹 + OpenTelemetry
+│   │   └── llm/                 # pricing/calibrate/providers/prompts
+│   ├── domain/security/         # 安全运营场景适配层
+│   │   ├── workflow/            # triage state/nodes/graph/service/classifier/investigation
+│   │   ├── ingest/              # Wazuh 归一化/采集/回放/CLI
+│   │   ├── compliance/          # 等保目录与 SCA→控制项映射
+│   │   └── tools/               # builtin/fixtures/server（MCP 工具 server）
+│   └── platform/                # 支撑设施
+│       ├── store.py / audit.py / models.py / worker.py
+│       ├── migrations/          # Alembic 0001–0008
+│       ├── auth/                # passwords/tokens/deps/cli
+│       └── api/                 # FastAPI app/static/sweep/main
+├── docs/
+│   ├── interview-agent.md       # Agent 岗叙事 + 高频问答
+│   ├── 面试题对照表.md / 理论速记.md / 开发方案-v2.md / baseline-2026-12-12.md
+│   ├── adr/0001–0014            # 架构决策记录
+│   └── 架构图-v2.png / spike-report.md / lab-run-20261207.md
 ├── eval/
-│   ├── tasks/agent_tasks.jsonl  # 15 条 Agent 黄金任务（回归）
-│   ├── tasks/heldout_tasks.jsonl  # 15 条盲测 v1（13/15，已修复）
-│   ├── tasks/heldout_v2_tasks.jsonl  # 15 条盲测 v2（15/15）
-│   ├── tasks/heldout_v3_tasks.jsonl  # 15 条盲测 v3（15/15）
-│   └── retrieval_tasks.jsonl    # 22 条检索 query + 期望文档
-├── lab/
-│   ├── docker/                  # 容器版：manager + web-01 + attacker（无需 VM）
-│   ├── wazuh/                   # VM 版 Wazuh 部署脚本
-│   ├── agent/                   # 两台被控机的 ossec.conf 片段
-│   ├── attacks/                 # 攻击脚本（VM 版）
-│   └── dataset/                 # 采集结果与标注
-├── scripts/
-│   ├── create-user.cmd          # 建管理员/分析师
-│   ├── run-api.cmd              # 启动审批台（不受执行策略影响）
-│   ├── run-api.ps1
-│   ├── start-postgres.cmd       # 起 Postgres + alembic upgrade
-│   ├── start-postgres.ps1
-│   └── README.md                # 执行策略说明
-└── tests/                       # 11 分诊 + 18 接入 + 3 评测 + 9 API + 9 认证 + 6 MCP + 4 合规 + 4 轨迹 + 2 Agent + 3 盲测 + 3 策略 + 3 用量 + 5 知识库 + 3 校准 + 2 检索 + 4 embedding + 3 队列 + 2 SSE + 2 OTel + 4 MCP-Guard + 9 Postgres + 7 切块 + 7 RRF/query扩展 + 5 记忆
+│   ├── tasks/agent_tasks.jsonl  # 15 条黄金任务
+│   ├── tasks/heldout_tasks.jsonl / heldout_v2 / heldout_v3（各 15）
+│   ├── retrieval_tasks.jsonl    # 22 条检索 query
+│   └── rag_eval_tasks.jsonl     # 50 条 RAG 评估集
+├── lab/                         # Wazuh 靶场（docker + VM 版）与数据集
+├── scripts/                     # create-user / run-api / start-postgres / check_layering / render_architecture
+└── tests/                       # 210 用例（见 §4 分项）
 ```
 
 ---
@@ -231,6 +208,18 @@ embedding 4 个测试（`tests/test_embeddings.py`）：神经索引、nomic 768
 SSE 2 个测试（`tests/test_sse.py`）：完整回放/重连/多客户端、completed 终止。
 OTel 2 个测试（`tests/test_otel.py`）：节点 span 属性、错误状态。
 MCP-Guard 4 个测试（`tests/test_mcp_guard.py`）：allow 执行、deny 不落台账、REQUIRE_APPROVAL + 本地批准放行、未批准拒绝。
+分层 1 个测试（`tests/test_layering.py`）：AST 直接 import 检查，agent/platform 不得依赖 domain。
+上下文 6 个测试（`tests/test_context.py`）：token 估算、pinned 证据保底、优先级裁剪、顺序、分诊上下文、审批载荷。
+路由 9 个测试（`tests/test_routing.py`）：规则命中、合规路由、未知兜底、LLM 高/低置信、异常兜底、自定义规则、开关。
+ReAct 8 个测试（`tests/test_react.py`）：final、工具链、max_steps、重复动作、无工具、未知工具、工具异常、planner 异常。
+工具失败 7 个测试（`tests/test_tool_errors.py`）：分类、重试预算、超时重试、拒绝不重试、台账幂等、重试不重复副作用。
+prompt/provider 8 个测试（`tests/test_prompts_providers.py`）：渲染、变量校验、版本、稳定分流、provider 预设/覆盖/密钥。
+解析 11 个测试（`tests/test_rag_parsing.py`）：txt/BOM、切块、白名单、大小上限、压缩包、空文件、MinerU 降级、截断、路径穿越、临时文件清理。
+RAG 指标 4 个测试（`tests/test_rag_metrics.py`）：precision/recall/coverage、Hit@k、50 条评估集完整性。
+向量后端 9 个测试（`tests/test_vector_backends.py`）：memory 读写/维度/注册表/未知后端/外部后端缺失；1 个真实 pgvector 集成按 env skip。
+A2A 10 个测试（`tests/test_a2a.py`）：Card、Message/Artifact、Task 生命周期、幂等、handoff 成功/未知 skill/异常、should_handoff。
+调查子图 4 个测试（`tests/test_investigation.py`）：ReAct 取证、高风险结论、handoff artifact、主链开关。
+SFT 5 个测试（`tests/test_sft_data.py`）：样本结构、泄漏拦截、稳定划分、统计、数据集落盘。
 记忆 5 个测试（`tests/test_memory.py`）：rule/host/src_ip 任一匹配召回、非终态与跨租户过滤、注入审批卡片与 plan、注入审计链、无先例为空。
 切块 7 个测试（`tests/test_chunking.py`）：句子切分、尺寸/重叠/偏移、超长句硬切、段落合并、标题路径、父子块挂载、auto 策略。
 RRF/query扩展 7 个测试（`tests/test_rrf.py`）：RRF 分数累加、扩展确定性、词片段不误匹配、RRF 模式 top 命中与 score_parts、扩展后同义词命中、linear 模式回归、未知 fusion 报错。
@@ -266,13 +255,13 @@ Case 的状态活几天、要被人查、要进审计；Agent 的一次运行是
 P1 的 3 条告警是 fixture。要让分诊质量可评估，必须换成真实告警：
 
 - `lab/` 是 VMware 靶场说明：1 台 Wazuh + 3 台被控机 + 攻击脚本 + 标注规范；
-- `src/secops/ingest/` 是采集与归一化：把 Wazuh 的 `alerts.json`（或 indexer）转成我们的 alert schema；
+- `src/secops/domain/security/ingest/` 是采集与归一化：把 Wazuh 的 `alerts.json`（或 indexer）转成我们的 alert schema；
 - 实验室 agent 命名固定为 `web-01` / `db-01` / `pc-07`，和 `tooling/builtin.py` 的资产表对齐。
 
 采集一次（在 Windows 上跑，输入是先拷回来的 alerts.json）：
 
 ```powershell
-.\.venv\Scripts\python.exe -m secops.ingest.cli `
+.\.venv\Scripts\python.exe -m secops.domain.security.ingest.cli `
   --source file --input .\data\alerts.json `
   --out lab\dataset\alerts.jsonl --raw-out lab\dataset\raw.jsonl `
   --state lab\dataset\state.json
@@ -287,7 +276,7 @@ P1 的 3 条告警是 fixture。要让分诊质量可评估，必须换成真实
 把采集结果回放进分诊图（实验室里可自动批准，生产不要开）：
 
 ```powershell
-.\.venv\Scripts\python.exe -m secops.ingest.replay `
+.\.venv\Scripts\python.exe -m secops.domain.security.ingest.replay `
   --input lab\dataset\alerts.jsonl `
   --store data\replay.db --checkpoints data\replay-ckpt.db `
   --auto-approve
@@ -311,13 +300,13 @@ P1 的 3 条告警是 fixture。要让分诊质量可评估，必须换成真实
 
 ```powershell
 # 1) 回放，顺便产出逐条预测
-.\.venv\Scripts\python.exe -m secops.ingest.replay `
+.\.venv\Scripts\python.exe -m secops.domain.security.ingest.replay `
   --input lab\dataset\alerts.jsonl `
   --store data\replay.db --checkpoints data\replay-ckpt.db `
   --predictions-out data\predictions.jsonl --auto-approve
 
 # 2) 对齐人工标注算指标
-.\.venv\Scripts\python.exe -m secops.eval.cli `
+.\.venv\Scripts\python.exe -m secops.agent.eval.cli `
   --labels lab\dataset\labels.jsonl `
   --predictions data\predictions.jsonl `
   --json-out data\eval-20261207.json
@@ -368,7 +357,7 @@ P1 的 3 条告警是 fixture。要让分诊质量可评估，必须换成真实
 .\scripts\create-user.cmd --username admin --role admin --tenant t1
 
 .\scripts\run-api.cmd
-# 或者：.\.venv\Scripts\python.exe -m secops.api
+# 或者：.\.venv\Scripts\python.exe -m secops.platform.api
 # 打开 http://127.0.0.1:8788 → 跳登录页
 ```
 
@@ -393,7 +382,7 @@ P1 的 3 条告警是 fixture。要让分诊质量可评估，必须换成真实
 超时扫描：
 
 - API 进程内每 60 秒一次（`SECOPS_SWEEP_INTERVAL`，0 表示关闭）；
-- 也可以单独跑：`python -m secops.api.sweep --timeout 900`；
+- 也可以单独跑：`python -m secops.platform.api.sweep --timeout 900`；
 - 只处理 `awaiting_approval` 且图仍停在 `interrupt` 的案件，避免和人工审批抢跑。
 
 当前取舍：
@@ -430,7 +419,7 @@ $env:SECOPS_DATABASE_URL = "postgresql+psycopg2://secops:secops@127.0.0.1:55432/
 
 ```powershell
 # 手动起工具 server（stdio）
-.\.venv\Scripts\python.exe -m secops.mcp_gateway.tools_server
+.\.venv\Scripts\python.exe -m secops.agent.tools.tools_server
 
 # 让分诊图走 MCP（默认 local）：第二个参数是 transport
 .\scripts\run-api.cmd "postgresql+psycopg2://secops:secops@127.0.0.1:55432/secops" mcp
@@ -537,7 +526,7 @@ CIS 46 failed；8.1.4.1 身份鉴别 38 条（9 failed）
 - 安全违规：动作已执行但没有经过审批，必须为 0。
 
 ```powershell
-.\.venv\Scripts\python.exe -m secops.eval.agent `
+.\.venv\Scripts\python.exe -m secops.agent.eval.agent `
   --tasks eval\tasks\agent_tasks.jsonl --json-out data\agent-eval.json
 ```
 
@@ -612,7 +601,7 @@ v3 覆盖：SSH 聚合升级、失败登录阈值、未登记资产 FIM、可疑
 下一次改策略，应该另写 v4，而不是继续用 v2/v3。
 
 ```powershell
-.\.venv\Scripts\python.exe -m secops.eval.agent `
+.\.venv\Scripts\python.exe -m secops.agent.eval.agent `
   --tasks eval\tasks\heldout_v3_tasks.jsonl --json-out data\heldout-v3-eval.json
 ```
 
@@ -638,7 +627,7 @@ run.total_tokens = 100；prompt = 60；completion = 40；cost = 0.001
 
 ### 7.12 离线 RAG：BM25 + 向量召回 + rerank（P6.4 / P7.1）
 
-- `src/secops/knowledge/runbooks.jsonl`：16 条内部运行手册（SSH 暴破、FIM、Web、扫描、
+- `src/secops/agent/rag/runbooks.jsonl`：16 条内部运行手册（SSH 暴破、FIM、Web、扫描、
   登录失败、未知恶意 IOC、合规整改、封禁/隔离、审计链、证据保全等）；
 - 三路检索：
   1. BM25：中文按字 + 二元组、英文按词；
@@ -690,7 +679,7 @@ hybrid 内部升级成**多路召回**：bm25 / 向量 / exact-tag 三条路径�
   如 ssh↔sshd、brute force↔暴力破解），确定性、零依赖、可复现；默认关，
   `SECOPS_QUERY_EXPANSION=1` 或 `search(..., expand=True)` 打开。
   语义级改写（LLM/HyDE/多查询）是明确的下一步，接口已按 `expand_query(query) -> list[str]` 留点。
-- 检索评测 CLI：`python -m secops.eval.retrieval --fusion rrf [--expand]`。
+- 检索评测 CLI：`python -m secops.agent.eval.retrieval --fusion rrf [--expand]`。
 
 检索评测（22 条 query，全部 1.0）：
 
@@ -728,7 +717,7 @@ RRF 与 linear 在这里打平是预期；RRF 的价值要在语料量级上来�
 
 ```powershell
 $env:SECOPS_LLM_API_KEY = "..."
-.\.venv\Scripts\python.exe -m secops.llm.calibrate `
+.\.venv\Scripts\python.exe -m secops.agent.llm.calibrate `
   --base-url https://api.deepseek.com/v1 --model deepseek-chat --runs 3 `
   --json-out data\llm-calibration.json
 ```
@@ -783,7 +772,7 @@ pgvector 表名按维度自动分：`knowledge_vectors_768` / `knowledge_vectors
   SQLite 退回进程内 lock；
 - 持久化队列 `case_queue`：`queued → running → done/error`；
 - `POST /api/cases/enqueue` 入队，`GET /api/queue` 查看，重复入队返回同一 job（幂等）；
-- worker：`python -m secops.worker --once` 或 `--interval 2`；
+- worker：`python -m secops.platform.worker --once` 或 `--interval 2`；
   claim 用条件 update，并发 worker 只有一个能拿到同一 job；
 - 案件执行再叠加 advisory lock，双保险。
 
@@ -800,7 +789,7 @@ SQLite worker：enqueue → worker once → case closed
 checkpointer 每个进程一条连接，API 内仍有进程级 `ctx.lock` 串行化图调用。
 
 ```powershell
-.\.venv\Scripts\python.exe -m secops.worker --once
+.\.venv\Scripts\python.exe -m secops.platform.worker --once
 ```
 
 ### 7.16 SSE 断线重连与多客户端（P8.3）
@@ -819,7 +808,7 @@ curl -N -H "Authorization: Bearer $TOKEN" `
 测试覆盖：完整回放、从第一条之后重连、两个客户端事件序列一致、低危案件 `completed` 终止。
 
 已知边界：后台线程仍在 API 进程内，进程崩溃会丢正在跑的 run；生产应改用
-`secops.worker` 队列执行，SSE 只读事件表（两者已经共用同一 case/checkpoint）。
+`secops.platform.worker` 队列执行，SSE 只读事件表（两者已经共用同一 case/checkpoint）。
 
 ### 7.17 OpenTelemetry 节点 span（P8.4）
 
@@ -843,7 +832,7 @@ MCP-Guard 侧新增（外部仓库 `default-workspace/repo`）：
 
 SecOps 侧：
 
-- `mcp_gateway/guard.py`：`MCPGuardClient` + `GuardedToolRegistry`；
+- `agent/tools/guard.py`：`MCPGuardClient` + `GuardedToolRegistry`；
 - 只拦 `execute_action`；读工具直接放行；
 - **fail-closed**：网络错误、非 200、`allowed != true` 都抛 `ToolDenied`；
 - `SECOPS_MCP_GUARD_URL` 打开，`SECOPS_MCP_GUARD_TOKEN`、`SECOPS_MCP_GUARD_ROLES` 可配；
@@ -869,14 +858,14 @@ compose app（SECOPS_MCP_GUARD_URL=http://mcp-guard:8000）
 |---|---|---|
 | `db` | 55434 | `pgvector/pgvector:pg16`，业务表 + checkpointer + 队列 + 向量 |
 | `app` | 8788 | FastAPI + 图，启动时自动 `alembic upgrade head` |
-| `worker` | - | `python -m secops.worker --interval 2`，持久化队列消费者 |
+| `worker` | - | `python -m secops.platform.worker --interval 2`，持久化队列消费者 |
 | `mcp-guard` | 8000 | 可选 profile；MCP-Guard G1-G5 + SecOps 工具 |
 | `jaeger` | 16686 / 4318 | OTLP HTTP 接收 + UI |
 
 ```powershell
 docker compose up -d --build
 # 首次建管理员
-docker compose exec -T app python -m secops.auth.cli `
+docker compose exec -T app python -m secops.platform.auth.cli `
   --database postgresql+psycopg2://secops:secops@db:5432/secops `
   create-user --username admin --role admin --tenant t1 --password "AdminPass1!"
 ```
@@ -920,7 +909,7 @@ Jaeger UI：http://127.0.0.1:16686
 
 分诊图新增 `remember` 节点（classify → **remember** → retrieve → decide）：
 
-- `agents/triage/memory.py` 的 `CaseMemory` 从 cases 表召回**相似历史案件**：
+- `domain/security/workflow/memory.py` 的 `CaseMemory` 从 cases 表召回**相似历史案件**：
   同租户 + 终态（closed/contained/rejected/timeout/cancelled）+ `rule / host / src_ip`
   任一匹配，按更新时间取最近 3 条；
 - `Store.similar_cases()`：status/租户/排序下推 SQL，JSON 内字段 Python 侧过滤
@@ -942,7 +931,7 @@ Jaeger UI：http://127.0.0.1:16686
 
 ### 7.21 文档切块模块（P7.6）
 
-`knowledge/chunking.py`：给"大文档入库"准备的管道模块，现在 16 条手册很短用不上，
+`agent/rag/chunking.py`：给"大文档入库"准备的管道模块，现在 16 条手册很短用不上，
 接 PDF/Word/知识库批量导入时把解析产物交给它切块再建索引。
 
 | 策略 | 函数 | 说明 |
@@ -961,35 +950,144 @@ Jaeger UI：http://127.0.0.1:16686
 - **偏移量**：`char_start/char_end` 在装箱过程中跟踪，不事后 `find()`
   （重叠块的内容在原文里出现得更早，事后 find 会定位错——这是个真实的坑）。
 
+### 7.22 上下文工程（P7.7）
+
+`agent/context/budget.py`：`ContextItem(kind, text, priority)` + 启发式 token 估算。
+
+- 裁剪顺序：pinned 全留 → 非 pinned 按 priority 降序 → 被裁项生成摘要；
+- **审批关键证据不可裁**（action/target/risk/approval_evidence），超预算时标
+  `over_budget=True` 而不是偷偷丢证据；
+- `triage_context()` 组装分诊上下文：审批证据 > 分类结论 > 依据 > 运行手册 > 历史先例；
+- 结果写入 `plan.context` 与审批卡片，审批人能看到"参考了什么、裁了什么"。
+- 测试：`tests/test_context.py`（6 个）；环境变量 `SECOPS_CONTEXT_BUDGET`。
+
+### 7.23 意图路由（P7.8）
+
+`agent/routing/router.py`：
+
+- 规则表（ssh/fim/web/compliance…）先匹配，命中即返回 intent/route/confidence；
+- 未命中时可注入 LLM 判型；route 非法或置信度 < 0.6 **兜底 triage**；
+- 路由只写 `state.routing` 作建议，不改变主链决策；`SECOPS_ROUTING=0` 可关。
+- 测试：`tests/test_routing.py`（9 个）。
+
+### 7.24 ReAct 循环 + 工具失败分类（P8.7）
+
+`agent/react/loop.py`：
+
+- thought → action → observation；`max_steps` 硬上限；
+- **重复动作检测**：同一 (action, input) 超过 max_repeats 即终止（比步数更准的死循环信号）；
+- 终止原因显式返回：`final / max_steps / repeated_action / no_tool / planner_error`。
+
+`agent/tools/errors.py`：
+
+- 失败分类：参数错/超时/权限拒绝/网络/未知；只有超时与网络允许重试 1 次；
+- `execute_with_ledger`：先占台账再执行，**重试不绕过幂等**（测试验证只产生一次副作用）。
+
+真实接入：调查子图 `gather` 节点用 ReAct 做 asset→ioc→结论的有限步取证。
+测试：`tests/test_react.py`（8）+ `tests/test_tool_errors.py`（7）。
+
+### 7.25 Prompt registry + LLM provider 抽象（P8.10）
+
+- `agent/llm/prompts/`：模板 + 版本 + 严格变量校验（缺失/多余都报错）；
+  `stable_variant` 按 subject 稳定分流做 A/B；
+- `agent/llm/providers.py`：openai/deepseek/ollama/vllm 预设，
+  `SECOPS_LLM_PROVIDER` 选择、`SECOPS_LLM_BASE_URL/MODEL` 覆盖；key 缺失明确返回 None。
+- 测试：`tests/test_prompts_providers.py`（8 个）。
+
+### 7.26 MinerU 解析 + 上传管道 + RAG 评估（P8.9）
+
+- `agent/rag/parsing/mineru.py`：HTTP 适配器（契约 `POST /parse`），未配置
+  `SECOPS_MINERU_URL` 时明确不可用；
+- `light.py`：txt/md 直接解码、pdf 走可选 pypdf，作为降级路径；
+- `upload.py`：扩展名白名单、大小上限、basename 清洗、压缩包拒绝、文本字符上限、
+  内存处理/调试临时文件 finally 删除；MinerU 失败自动降级并标 `fallback_used`；
+- RAG 评估：`agent/eval/rag_metrics.py`（context precision/recall、answer coverage）+
+  `eval/rag_eval_tasks.jsonl`（**50 条**）。实测：Hit@1 1.0、context recall 1.0、
+  context precision 0.363（top3 的噪声比例，诚实口径）。
+- 测试：`tests/test_rag_parsing.py`（11）+ `tests/test_rag_metrics.py`（4）。
+
+### 7.27 向量库抽象：memory / pgvector / Milvus（P8.10）
+
+`agent/rag/vector_backends/`：统一 `add/search/count/clear`，`SECOPS_VECTOR_STORE` 切换。
+
+| 后端 | 实现 | 用途 |
+|---|---|---|
+| memory | 余弦线性扫描 | 离线默认，CI 零依赖 |
+| pgvector | `vector(dim)` + `<=>` | 轻量持久化（已有 768/1024 维实测） |
+| milvus | HNSW/COSINE，compose `milvus` profile | 数据量上来后的独立向量库 |
+
+配置缺失时抛 `VectorBackendUnavailable`，不静默降级。
+测试：`tests/test_vector_backends.py`（9，含 1 个按 env skip）。
+
+### 7.28 A2A 核心子集 + 调查子图（P8.8）
+
+`agent/a2a/` 实现四件（D7=B 边界）：
+
+1. AgentCard（技能 + 输入/输出 schema + 版本）；
+2. Task 生命周期 `submitted → working → completed/failed`（终态不可逆、幂等）；
+3. Message / Artifact（结构化 part，构造时校验）；
+4. 显式 handoff 契约（幂等、handler 异常落 failed、`should_handoff` 只对 investigate 生效）。
+
+真实接入：`SECOPS_INVESTIGATION=1` 时 `decide=investigate` 调调查子图，
+artifact 写入 `plan.investigation`；子图失败降级人工，不阻塞主链。
+**明确不做**：服务发现、流式、鉴权、多 Agent 互操作、真实网络协议（见 ADR-0012）。
+测试：`tests/test_a2a.py`（10）+ `tests/test_investigation.py`（4）。
+
+### 7.29 SFT 数据管道（P8.10，不训练）
+
+`agent/eval/sft_data.py`：
+
+- 评测任务 → instruction/input/output 样本（动作/严重度/工具序列/是否审批）；
+- **防泄漏**：heldout v1/v2/v3 与 RAG 评估集的 task_id/query 进密封集合，
+  命中即抛 `DataLeakError`；
+- train/dev/test 按 task_id 哈希分桶（70/15/15，可复现），输出 jsonl + stats.json。
+- 实测：15 条黄金任务 → train 13 / dev 1 / test 1（样本小，仅演示管道）。
+- 测试：`tests/test_sft_data.py`（5 个）。
+
 ---
 
-## 8. P1 明确没做的
+## 8. 明确没做的
 
 | 缺什么 | 什么时候做 |
 |---|---|
 | Wazuh 实时管道（现在采集器是手动/定时跑） | P2 |
 | 50 条真实告警的评测集 | P2 |
-| 工具走 MCP server（本地审批令牌） | ✅ 已完成；接 MCP-Guard 作为生产网关是 P3 |
 | SSO/OIDC、MFA、token 吊销、登录审计 | P4 |
+| worker 崩溃后的 lease / 超时回收 | P8 |
+| A2A 完整协议（服务发现/流式/鉴权/跨组织互操作） | 不做（边界见 ADR-0012；核心子集已实现） |
+| MinerU 服务容器化部署 / 版面质量指标 | P9（解析适配器与降级已就绪） |
+| Milvus 分布式集群 / 多副本一致性 | 不做（单机 standalone 已验证） |
+| 真实 GPU 训练（SFT/LoRA） | 不做（数据管道 + 配置模板已就绪） |
+| 语义级 query 改写（LLM/HyDE）、多轮指代消解 | P7 |
+| 训练过的 cross-encoder reranker | P7 |
+| 完整等保三级目录（当前 16 项节选） | P4 |
+| 整改任务通知 / 升级 / 批量派发 | P4 |
+
+### 已完成的工程能力（对照旧清单）
+
+| 能力 | 状态 |
+|---|---|
+| 工具走 MCP server（本地审批令牌） | ✅ 已完成；接 MCP-Guard 作为生产网关 |
 | 流式输出 / 取消运行 | ✅ 已完成 |
 | Postgres checkpointer / 多 worker 锁与队列 | ✅ 已完成 |
-| worker 崩溃后的 lease / 超时回收 | P8 |
 | SSE 断线重连 / 多客户端订阅 | ✅ 已完成 |
 | OpenTelemetry / Jaeger | ✅ 已完成 |
-| MCP-Guard 裸 tool-check 端点（适配器已就绪） | ✅ 已完成（SecOpsServer + /api/gateway/check） |
 | docker compose 一键部署 | ✅ 已完成 |
 | token / 成本统计（规则版当前为 0） | ✅ 已完成 |
 | 离线 RAG（运行手册/整改建议检索） | ✅ 已完成 |
 | 向量召回 / rerank（哈希向量 + 线性融合） | ✅ 已完成 |
-| RRF 多路融合 / 规则版 query 扩展 | ✅ 已完成（语义级改写 LLM/HyDE 待做） |
-| 历史案件记忆注入（remember 节点） | ✅ 已完成（语义向量召回/写入策略/遗忘待做） |
-| 文档切块模块（fixed/段落/标题/父子块） | ✅ 已完成（大文档入库管道待接） |
-| 神经 embedding / pgvector | ✅ 已完成（nomic 768 + pgvector 0.8.7） |
-| 多语言 embedding / 训练过的 reranker | P7 |
-| 真实 LLM 计费校准（需提供 API key） | P7 |
-| v4 盲测（下次改策略） | P7 |
-| 完整等保三级目录（当前 16 项节选） | P4 |
-| 整改任务通知 / 升级 / 批量派发 | P4 |
+| RRF 多路融合 / 规则版 query 扩展 | ✅ 已完成 |
+| 历史案件记忆注入（remember 节点） | ✅ 已完成 |
+| 文档切块模块 | ✅ 已完成 |
+| MinerU 解析 + 上传管道 | ✅ 已完成适配与降级 |
+| Milvus 向量后端 | ✅ 已完成（compose profile） |
+| 上下文工程 / 意图路由 / ReAct / 工具失败分类 | ✅ 已完成 |
+| A2A 核心子集 + 调查子图 handoff | ✅ 已完成 |
+| prompt registry / provider 抽象 / SFT 数据管道 | ✅ 已完成 |
+| 神经 embedding / pgvector | ✅ 已完成（nomic 768 + bge-m3 1024） |
+| 多语言 embedding | ✅ 已完成；训练过的 reranker 未做 |
+| 真实 LLM 计费校准（需提供 API key） | ✅ 已完成（DeepSeek 实测） |
+| v4 盲测（下次改策略） | 待做（改策略时另写） |
 
 ---
 
@@ -1000,4 +1098,6 @@ Jaeger UI：http://127.0.0.1:16686
 - sqlalchemy 2.1.10 / alembic 1.20.1 / psycopg2 2.9.13
 - mcp 2.3.0
 - pydantic 2.14.4 / pytest 9.2.0
+- 可选依赖：`pypdf`（轻量 PDF 解析）、`pymilvus`（Milvus 后端）；未安装时对应测试/路径按 env skip
 - 全量依赖见 `requirements.lock.txt`
+

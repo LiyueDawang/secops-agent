@@ -21,6 +21,10 @@
 - **依赖方向检查**：脚本按 AST **直接 import** 判定，不追传递依赖（避免 `platform/api -> app -> domain` 误报）；`agent/`、`platform/` 不得直接 import `domain/`，装配根是唯一白名单；规则变更同步写进脚本注释与本文件。
 
 ## 环境
+- 分层目录：`src/secops/agent`、`domain/security`、`platform`；改模块后跑 `python scripts/check_layering.py`（AST 直接 import，0 违规才算过）。
+- 新增可选能力开关（都默认关闭/离线可用）：`SECOPS_CONTEXT_BUDGET`（上下文预算）、`SECOPS_ROUTING=0`（关路由）、`SECOPS_INVESTIGATION=1`（A2A 调查 handoff）、`SECOPS_MINERU_URL`（MinerU 解析服务）、`SECOPS_VECTOR_STORE=milvus` + `SECOPS_MILVUS_URI`（Milvus 后端）。
+- 可选依赖：`pypdf`（轻量 PDF 解析）、`pymilvus`（Milvus）；未安装时对应路径/测试按 env skip，不算失败。
+- 验收命令与基线见 `docs/acceptance-20261212.md`、`docs/baseline-2026-12-12.md`。
 - 含中文的 `.ps1` 若存成 **UTF-8 无 BOM**，Windows PowerShell 5.1 会按 ANSI 误读、字符串"未闭合"（ParserError: TerminatorExpectedAtEndOfString），PowerShell 7 却正常 → 存成 UTF-8 **带 BOM** 即可（`scripts\start-postgres.ps1` 已修，2026-12-09）。诊断：`[System.Management.Automation.PSParser]::Tokenize` 在 5.1 与 7 里各跑一遍看 parse_errors。
 - 跑 `SECOPS_TEST_POSTGRES` 集成测试前必须先起 Docker Desktop（引擎未启动时 9 个 Postgres 测试全部 Connection refused 失败，而不是跳过）。
 - Ollama 没启动时，nomic/bge/pgvector 相关测试按 env 自动 skip，不算失败。
