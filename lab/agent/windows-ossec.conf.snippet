@@ -1,0 +1,29 @@
+<!--
+  合并到 Windows agent 的 C:\Program Files (x86)\ossec-agent\ossec.conf 的 <ossec_config> 内。
+  改完（管理员 PowerShell）：
+      Restart-Service WazuhSvc
+  验证：
+      Get-Content 'C:\Program Files (x86)\ossec-agent\ossec.log' -Tail 30 -Wait
+
+  4625（登录失败）需要开启审核策略：
+      本地安全策略 → 审核策略 → 审核登录事件：成功+失败
+  或在管理员 PowerShell：
+      auditpol /set /subcategory:"Logon" /failure:enable
+-->
+
+<localfile>
+  <location>Security</location>
+  <log_format>eventchannel</log_format>
+</localfile>
+
+<localfile>
+  <location>System</location>
+  <log_format>eventchannel</log_format>
+</localfile>
+
+<syscheck>
+  <disabled>no</disabled>
+  <frequency>300</frequency>
+  <scan_on_start>yes</scan_on_start>
+  <directories check_all="yes" report_changes="yes" realtime="yes">C:\Windows\System32\drivers\etc</directories>
+</syscheck>

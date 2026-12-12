@@ -1,0 +1,22 @@
+{"query":"ssh_bruteforce high","expected_doc_id":"rb-ssh-brute"}
+{"query":"暴力破解 封禁","expected_doc_id":"rb-ssh-brute"}
+{"query":"单次 SSH 认证失败","expected_doc_id":"rb-ssh-single"}
+{"query":"fim_tamper","expected_doc_id":"rb-fim"}
+{"query":"文件完整性 篡改 取证","expected_doc_id":"rb-fim"}
+{"query":"web_scan","expected_doc_id":"rb-web-scan"}
+{"query":"Web 扫描 WAF","expected_doc_id":"rb-web-scan"}
+{"query":"port_scan_internal","expected_doc_id":"rb-port-scan"}
+{"query":"内网 端口扫描 降噪","expected_doc_id":"rb-port-scan"}
+{"query":"failed_logon 4625","expected_doc_id":"rb-failed-logon"}
+{"query":"Windows 登录失败 口令喷洒","expected_doc_id":"rb-failed-logon"}
+{"query":"suspicious_login 异常登录","expected_doc_id":"rb-suspicious-login"}
+{"query":"unknown malicious IOC","expected_doc_id":"rb-unknown-malicious"}
+{"query":"未知告警 恶意情报","expected_doc_id":"rb-unknown-malicious"}
+{"query":"compliance SCA 整改","expected_doc_id":"rb-compliance"}
+{"query":"主机隔离 isolate","expected_doc_id":"rb-isolate-host"}
+{"query":"边界封禁 防火墙 block ip","expected_doc_id":"rb-block-ip"}
+{"query":"审计链 哈希 校验","expected_doc_id":"rb-audit-chain"}
+{"query":"误报 降噪 关单","expected_doc_id":"rb-false-positive"}
+{"query":"证据保全 取证","expected_doc_id":"rb-evidence"}
+{"query":"Wazuh 规则 调优","expected_doc_id":"rb-wazuh-rule"}
+{"query":"升级 通知 值班","expected_doc_id":"rb-escalation"}

@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>SecOps 审批台</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg:#f5f6f8; --panel:#fff; --ink:#1c2430; --sub:#68758a;
+    --line:#e3e7ee; --accent:#0f766e; --danger:#b42318; --warn:#b54708;
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--bg); color:var(--ink);
+    font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  header {
+    background:#101828; color:#fff; padding:16px 24px;
+    display:flex; align-items:center; gap:20px; flex-wrap:wrap;
+  }
+  header h1 { font-size:17px; margin:0; font-weight:600; letter-spacing:.02em; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-left:auto; }
+  .chip {
+    background:#1d2939; border:1px solid #344054; border-radius:20px;
+    padding:3px 10px; font-size:12px; color:#d0d5dd;
+  }
+  .chip b { color:#fff; }
+  .chip.bad b { color:#fda29b; }
+  main { max-width:1180px; margin:0 auto; padding:24px; }
+  section { margin-bottom:28px; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.08em; color:var(--sub); margin:0 0 12px; }
+  .card {
+    background:var(--panel); border:1px solid var(--line); border-radius:10px;
+    padding:16px 18px; margin-bottom:12px;
+  }
+  .card.approval { border-left:4px solid var(--warn); }
+  .row { display:flex; gap:12px; align-items:baseline; flex-wrap:wrap; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
+  .muted { color:var(--sub); font-size:12px; }
+  .badge {
+    display:inline-block; padding:1px 8px; border-radius:10px;
+    font-size:11px; font-weight:600; background:#eef2f6; color:#475467;
+  }
+  .badge.high, .badge.critical { background:#fee4e2; color:#b42318; }
+  .badge.medium { background:#fef0c7; color:#b54708; }
+  .badge.low { background:#e7f6ec; color:#087443; }
+  .badge.contained { background:#d1fadf; color:#05603a; }
+  .badge.awaiting_approval { background:#fef0c7; color:#b54708; }
+  .action {
+    background:#f8fafc; border:1px dashed #cbd5e1; border-radius:8px;
+    padding:8px 12px; margin:10px 0; font-size:13px;
+  }
+  button {
+    border:0; border-radius:7px; padding:7px 14px; font-size:13px;
+    font-weight:600; cursor:pointer;
+  }
+  button.primary { background:var(--accent); color:#fff; }
+  button.danger { background:var(--danger); color:#fff; }
+  button.ghost { background:#eef2f6; color:#344054; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); font-size:13px; }
+  th { background:#f9fafb; color:var(--sub); font-weight:600; font-size:12px; }
+  tr:last-child td { border-bottom:0; }
+  input[type=text] {
+    background:#1d2939; border:1px solid #344054; color:#fff; border-radius:7px;
+    padding:6px 10px; font-size:13px; width:130px;
+  }
+  .empty { color:var(--sub); padding:18px; text-align:center; }
+  #toast {
+    position:fixed; right:20px; bottom:20px; background:#101828; color:#fff;
+    padding:10px 16px; border-radius:8px; font-size:13px; opacity:0;
+    transition:opacity .2s; pointer-events:none; max-width:420px;
+  }
+  #toast.show { opacity:1; }
+  .ok { color:#087443; font-weight:600; }
+  .fail { color:var(--danger); font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SecOps 审批台</h1>
+  <span class="muted mono" style="color:#98a2b3">P4.1</span>
+  <div class="chips">
+    <span class="chip" id="who">-</span>
+    <span class="chip">待审批 <b id="stat-pending">-</b></span>
+    <span class="chip">案件 <b id="stat-cases">-</b></span>
+    <span class="chip">已执行动作 <b id="stat-actions">-</b></span>
+    <span class="chip" id="audit-chip">审计 <b id="stat-audit">-</b></span>
+    <a class="chip" href="/compliance" style="text-decoration:none">合规工作台 →</a>
+    <a class="chip" href="/runs" style="text-decoration:none">运行轨迹 →</a>
+    <label class="chip" style="display:flex;align-items:center;gap:6px">
+      审批人 <input type="text" id="approver" placeholder="你的名字">
+    </label>
+    <a class="chip" href="#" onclick="logout();return false;" style="text-decoration:none">退出</a>
+  </div>
+</header>
+
+<main>
+  <section>
+    <h2>待审批 <span id="approval-count" class="muted"></span></h2>
+    <div id="approvals"><div class="empty">加载中…</div></div>
+  </section>
+
+  <section>
+    <h2>实时运行 <span class="muted" id="live-state"></span></h2>
+    <div class="card">
+      <div class="row">
+        <button class="primary" onclick="runLive()">直播一条 SSH 暴破</button>
+        <button class="ghost" onclick="cancelLive()">取消</button>
+        <span class="muted">SSE 节点事件；可在演示环境设置 SECOPS_NODE_DELAY_MS 放慢</span>
+      </div>
+      <pre id="live" style="margin:12px 0 0;background:#0f1522;color:#d0d5dd;padding:12px;border-radius:8px;max-height:260px;overflow:auto;font-size:12px;white-space:pre-wrap"></pre>
+    </div>
+  </section>
+
+  <section>
+    <h2>最近案件</h2>
+    <table>
+      <thead><tr><th>案件</th><th>状态</th><th>严重度</th><th>规则</th><th>资产</th><th>更新时间</th></tr></thead>
+      <tbody id="cases"><tr><td colspan="6" class="empty">加载中…</td></tr></tbody>
+    </table>
+  </section>
+</main>
+
+<div id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let currentRole = localStorage.getItem("secops.role") || "viewer";
+const approverInput = $("approver");
+approverInput.value = localStorage.getItem("secops.approver") || localStorage.getItem("secops.user") || "";
+approverInput.addEventListener("change", () => localStorage.setItem("secops.approver", approverInput.value.trim()));
+$("who").textContent = `${localStorage.getItem("secops.user") || "-"} · ${currentRole}`;
+
+function logout() {
+  localStorage.removeItem("secops.token");
+  localStorage.removeItem("secops.user");
+  localStorage.removeItem("secops.role");
+  location.replace("/login");
+}
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+function toast(message, bad) {
+  const el = $("toast");
+  el.textContent = message;
+  el.style.background = bad ? "#b42318" : "#101828";
+  el.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+async function api(path, options = {}) {
+  const token = localStorage.getItem("secops.token");
+  if (!token) {
+    location.replace("/login");
+    throw new Error("未登录");
+  }
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      ...(options.headers || {}),
+    },
+  });
+  if (response.status === 401) {
+    logout();
+    throw new Error("登录已过期");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || response.statusText);
+  return data;
+}
+
+function severity(case_) {
+  const value = case_?.severity || "low";
+  return `<span class="badge ${esc(value)}">${esc(value)}</span>`;
+}
+
+function renderApprovals(approvals) {
+  $("approval-count").textContent = approvals.length ? `(${approvals.length})` : "";
+  if (!approvals.length) {
+    $("approvals").innerHTML = '<div class="empty">没有等待审批的案件。</div>';
+    return;
+  }
+  $("approvals").innerHTML = approvals.map(({ case: item, pending_approval: pending }) => {
+    const action = pending?.action || {};
+    const caseId = esc(item.case_id);
+    const canDecide = ["admin", "analyst"].includes(currentRole);
+    const buttons = canDecide
+      ? `<button class="primary" onclick="decide('${caseId}','approve',this)">批准</button>
+         <button class="danger" onclick="decide('${caseId}','reject',this)">拒绝</button>
+         <button class="ghost" onclick="decide('${caseId}','timeout',this)">标记超时</button>`
+      : '<span class="muted">只读角色，无审批权限</span>';
+    return `<div class="card approval">
+      <div class="row">
+        <span class="mono"><b>${caseId}</b></span>
+        ${severity(item)}
+        <span class="badge">${esc(pending?.type || "approval")}</span>
+        <span class="muted">${esc(pending?.summary || "")}</span>
+      </div>
+      <div class="action">
+        处置动作：<b>${esc(action.kind || "unknown")}</b>
+        → <span class="mono">${esc(action.target || "-")}</span>
+        ${action.risk ? `<span class="muted">（风险：${esc(action.risk)}）</span>` : ""}
+      </div>
+      <div class="muted">${esc(pending?.rationale || "")}</div>
+      <div class="row" style="margin-top:12px">${buttons}</div>
+    </div>`;
+  }).join("");
+}
+
+function renderCases(cases) {
+  if (!cases.length) {
+    $("cases").innerHTML = '<tr><td colspan="6" class="empty">还没有案件。</td></tr>';
+    return;
+  }
+  $("cases").innerHTML = cases.map((item) => `<tr>
+    <td class="mono">${esc(item.case_id)}</td>
+    <td><span class="badge ${esc(item.status)}">${esc(item.status)}</span></td>
+    <td>${severity(item)}</td>
+    <td>${esc(item.alert?.rule || "-")}</td>
+    <td class="mono">${esc(item.alert?.host || "-")}</td>
+    <td class="muted">${esc(item.updated_at || "")}</td>
+  </tr>`).join("");
+}
+
+async function decide(caseId, action, button) {
+  const approver = approverInput.value.trim();
+  if (!approver) {
+    toast("先在右上角填审批人", true);
+    approverInput.focus();
+    return;
+  }
+  button.disabled = true;
+  try {
+    if (action === "timeout") {
+      await api(`/api/cases/${caseId}/timeout`, {
+        method: "POST",
+        body: JSON.stringify({ reason: "工作台手动标记超时" }),
+      });
+    } else {
+      await api(`/api/cases/${caseId}/${action}`, {
+        method: "POST",
+        body: JSON.stringify({ approver, note: "" }),
+      });
+    }
+    toast(`${caseId} ${action === "approve" ? "已批准" : action === "reject" ? "已拒绝" : "已置超时"}`);
+    await refresh();
+  } catch (error) {
+    toast(error.message, true);
+    button.disabled = false;
+  }
+}
+
+let liveCaseId = null;
+
+function liveLog(text) {
+  const el = $("live");
+  el.textContent += (el.textContent ? "\n" : "") + text;
+  el.scrollTop = el.scrollHeight;
+}
+
+async function runLive() {
+  if (!["admin", "analyst"].includes(currentRole)) {
+    toast("只读角色不能发起运行", true);
+    return;
+  }
+  liveCaseId = `LIVE-${Date.now()}`;
+  $("live").textContent = "";
+  $("live-state").textContent = liveCaseId;
+  const token = localStorage.getItem("secops.token");
+  const response = await fetch("/api/cases/stream", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      case_id: liveCaseId,
+      alert: {
+        rule: "ssh_bruteforce",
+        host: "web-01",
+        src_ip: "203.0.113.5",
+        severity_hint: "high",
+        frequency: 8,
+      },
+    }),
+  });
+  if (!response.ok || !response.body) {
+    toast("流式接口不可用", true);
+    return;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let index;
+    while ((index = buffer.indexOf("\n\n")) >= 0) {
+      const block = buffer.slice(0, index);
+      buffer = buffer.slice(index + 2);
+      const line = block.split("\n").find((item) => item.startsWith("data: "));
+      if (!line) continue;
+      let event;
+      try { event = JSON.parse(line.slice(6)); } catch { continue; }
+      if (event.type === "node") {
+        const status = event.output?.status ? ` [${event.output.status}]` : "";
+        liveLog(`▶ ${event.node}${status}`);
+      } else if (event.type === "interrupt") {
+        liveLog("… 到达审批中断点");
+      } else if (event.type === "interrupted") {
+        const action = event.pending_approval?.action || {};
+        liveLog(`⏸ 等待审批：${action.kind || "unknown"} → ${action.target || "-"}`);
+        liveCaseId = null;
+      } else if (event.type === "completed") {
+        liveLog(`✅ 完成：${event.case_status}`);
+        liveCaseId = null;
+      } else if (event.type === "cancelled") {
+        liveLog("⛔ 已取消");
+        liveCaseId = null;
+      } else if (event.type === "error") {
+        liveLog(`❌ ${event.error}`);
+        liveCaseId = null;
+      }
+    }
+  }
+  await refresh();
+}
+
+async function cancelLive() {
+  if (!liveCaseId) {
+    toast("没有正在运行的任务", true);
+    return;
+  }
+  try {
+    await api(`/api/cases/${liveCaseId}/cancel`, { method: "POST" });
+    liveLog("已发送取消请求");
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+async function refresh() {
+  try {
+    const me = await api("/api/auth/me");
+    currentRole = me.role;
+    localStorage.setItem("secops.role", me.role);
+    $("who").textContent = `${me.username} · ${me.role}`;
+
+    const [stats, approvals, cases] = await Promise.all([
+      api("/api/stats"),
+      api("/api/approvals"),
+      api("/api/cases?limit=50"),
+    ]);
+
+    let audit = { ok: null, count: 0 };
+    try {
+      audit = await api("/api/audit/verify");
+    } catch (error) {
+      audit = { ok: null, count: 0 };
+    }
+
+    $("stat-pending").textContent = stats.pending;
+    $("stat-cases").textContent = stats.cases;
+    $("stat-actions").textContent = stats.actions;
+    $("stat-audit").textContent = audit.ok === null ? "无权限" : audit.ok ? `OK (${audit.count})` : "FAIL";
+    $("audit-chip").classList.toggle("bad", audit.ok === false);
+    renderApprovals(approvals.approvals);
+    renderCases(cases.cases);
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+if (!localStorage.getItem("secops.token")) {
+  location.replace("/login");
+} else {
+  refresh();
+  setInterval(refresh, 5000);
+}
+</script>
+</body>
+</html>

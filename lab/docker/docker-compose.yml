@@ -1,0 +1,52 @@
+name: wazuh-lab
+
+services:
+  manager:
+    image: wazuh-lab-manager:4.14.11
+    container_name: wazuh-manager
+    hostname: wazuh-manager
+    restart: unless-stopped
+    networks:
+      lab:
+        aliases:
+          - manager
+    ports:
+      - "1514:1514"
+      - "1515:1515"
+    volumes:
+      # Windows 下若 bind mount 失败，改成命名卷：
+      #   - wazuh-logs:/var/ossec/logs
+      - ./manager-logs:/var/ossec/logs
+
+  web-01:
+    build:
+      context: .
+      dockerfile: agent.Dockerfile
+      args:
+        AGENT_NAME: web-01
+    container_name: web-01
+    hostname: web-01
+    depends_on:
+      - manager
+    networks:
+      - lab
+
+  attacker:
+    build:
+      context: .
+      dockerfile: attacker.Dockerfile
+    container_name: attacker
+    hostname: attacker
+    depends_on:
+      - web-01
+    networks:
+      - lab
+    command: ["sleep", "infinity"]
+
+networks:
+  lab:
+    driver: bridge
+
+# 需要命名卷时把 manager 的 volumes 换成这个
+volumes:
+  wazuh-logs:

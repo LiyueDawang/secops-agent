@@ -1,0 +1,5 @@
+# 标注样例：每行一条，key 是 Wazuh 告警 id（dataset/alerts.jsonl 里的 wazuh.alert_id）。
+# 真实标注请另建 labels.jsonl，不要改这个文件。
+{"wazuh_alert_id":"1701907262.123456","case_id":"INC-WEB01-SSH-001","is_true_positive":true,"severity":"high","expected_action":"block_ip","attack":"ssh_bruteforce","notes":"hydra 30 次，源 IP 192.168.56.50"}
+{"wazuh_alert_id":"1701907380.000002","case_id":"INC-DB01-FIM-001","is_true_positive":true,"severity":"high","expected_action":"investigate","attack":"fim_tamper","notes":"/etc/passwd 被改，需要取证后再处置"}
+{"wazuh_alert_id":"1701907500.000003","case_id":"INC-PC07-LOGON-001","is_true_positive":false,"severity":"low","expected_action":"close","attack":"failed_logon","notes":"2 次失败，运维手误"}

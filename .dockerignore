@@ -1,0 +1,14 @@
+.venv/
+.uv-cache/
+__pycache__/
+*.pyc
+.pytest_cache/
+.pytest-basetemp/
+data/
+lab/
+tests/
+docs/
+eval/
+.git/
+*.db
+*.sqlite

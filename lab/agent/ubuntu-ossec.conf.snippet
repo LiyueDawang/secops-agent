@@ -1,0 +1,33 @@
+<!--
+  合并到 Ubuntu agent 的 /var/ossec/etc/ossec.conf 的 <ossec_config> 内。
+  改完：sudo systemctl restart wazuh-agent
+  验证：sudo tail -f /var/ossec/logs/ossec.log
+
+  注意：/var/log/auth.log 在 Ubuntu 22.04+ 默认存在；
+  如果目标机没有 apache2，<localfile> 那段可以删掉，不影响 SSH/FIM 用例。
+-->
+
+<localfile>
+  <log_format>syslog</log_format>
+  <location>/var/log/auth.log</location>
+</localfile>
+
+<localfile>
+  <log_format>apache</log_format>
+  <location>/var/log/apache2/access.log</location>
+</localfile>
+
+<syscheck>
+  <disabled>no</disabled>
+  <frequency>60</frequency>
+  <scan_on_start>yes</scan_on_start>
+  <directories check_all="yes" report_changes="yes" realtime="yes">/etc</directories>
+  <directories check_all="yes" realtime="yes">/root</directories>
+  <ignore>/etc/mtab</ignore>
+  <ignore>/etc/random-seed</ignore>
+</syscheck>
+
+<rootcheck>
+  <disabled>no</disabled>
+  <frequency>43200</frequency>
+</rootcheck>

@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>SecOps 合规工作台</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f5f6f8; --panel:#fff; --ink:#1c2430; --sub:#68758a; --line:#e3e7ee; --accent:#0f766e; --danger:#b42318; --warn:#b54708; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+  header { background:#101828; color:#fff; padding:16px 24px; display:flex; gap:18px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header a { color:#d0d5dd; text-decoration:none; font-size:13px; border:1px solid #344054; padding:3px 10px; border-radius:20px; }
+  header a:hover { color:#fff; border-color:#667085; }
+  main { max-width:1180px; margin:0 auto; padding:24px; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.08em; color:var(--sub); margin:0 0 12px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:24px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card .num { font-size:24px; font-weight:700; margin-top:4px; }
+  .card .label { color:var(--sub); font-size:12px; }
+  .digest { font-family:ui-monospace,Consolas,monospace; font-size:11px; color:var(--sub); word-break:break-all; margin-top:6px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-bottom:24px; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); font-size:13px; vertical-align:top; }
+  th { background:#f9fafb; color:var(--sub); font-weight:600; font-size:12px; }
+  tr:last-child td { border-bottom:0; }
+  .mono { font-family:ui-monospace,Consolas,monospace; }
+  .muted { color:var(--sub); font-size:12px; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:10px; font-size:11px; font-weight:600; background:#eef2f6; color:#475467; }
+  .badge.high, .badge.critical { background:#fee4e2; color:#b42318; }
+  .badge.medium { background:#fef0c7; color:#b54708; }
+  .badge.low { background:#e7f6ec; color:#087443; }
+  .badge.open { background:#fef0c7; color:#b54708; }
+  .badge.acknowledged { background:#e0eaff; color:#3538cd; }
+  .badge.risk_accepted { background:#f4f3ff; color:#5925dc; }
+  .badge.fixed { background:#d1fadf; color:#05603a; }
+  .badge.overdue { background:#fee4e2; color:#b42318; }
+  button { border:0; border-radius:6px; padding:5px 10px; font-size:12px; font-weight:600; cursor:pointer; margin-right:6px; }
+  button.ok { background:#e7f6ec; color:#087443; }
+  button.warn { background:#fef0c7; color:#b54708; }
+  button.risk { background:#f4f3ff; color:#5925dc; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .empty { color:var(--sub); padding:18px; text-align:center; }
+  #toast { position:fixed; right:20px; bottom:20px; background:#101828; color:#fff; padding:10px 16px; border-radius:8px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; max-width:420px; }
+  #toast.show { opacity:1; }
+  input[type=text] { background:#1d2939; border:1px solid #344054; color:#fff; border-radius:7px; padding:5px 9px; font-size:12px; width:120px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SecOps 合规工作台</h1>
+  <a href="/">← 返回审批台</a>
+  <a href="/runs">运行轨迹</a>
+  <span class="chip" id="who" style="margin-left:auto;background:#1d2939;border:1px solid #344054;border-radius:20px;padding:3px 10px;font-size:12px;color:#d0d5dd">-</span>
+  <a href="#" onclick="logout();return false;">退出</a>
+  <label style="color:#98a2b3;font-size:12px;display:flex;gap:6px;align-items:center">
+    操作人 <input type="text" id="actor" placeholder="你的名字">
+  </label>
+</header>
+
+<main>
+  <section>
+    <h2>概览</h2>
+    <div class="cards">
+      <div class="card"><div class="label">发现总数</div><div class="num" id="stat-total">-</div></div>
+      <div class="card"><div class="label">待处理（open + acknowledged）</div><div class="num" id="stat-open">-</div></div>
+      <div class="card"><div class="label">失败检查</div><div class="num" id="stat-failed">-</div></div>
+      <div class="card"><div class="label">控制项覆盖</div><div class="num" id="stat-controls">-</div></div>
+      <div class="card"><div class="label">逾期整改</div><div class="num" id="stat-overdue">-</div></div>
+      <div class="card"><div class="label">证据指纹</div><div class="digest" id="digest">-</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>框架覆盖</h2>
+    <table>
+      <thead><tr><th>框架 / 控制集</th><th>关联发现</th><th>失败</th><th>待处理</th></tr></thead>
+      <tbody id="frameworks"><tr><td colspan="4" class="empty">加载中…</td></tr></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>控制项覆盖（等保 2.0 三级 · 节选）</h2>
+    <table>
+      <thead><tr><th>控制项</th><th>分类 / 名称</th><th>关联发现</th><th>失败</th><th>待处理</th></tr></thead>
+      <tbody id="controls"><tr><td colspan="5" class="empty">加载中…</td></tr></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>整改任务</h2>
+    <table>
+      <thead><tr><th>任务</th><th>负责人</th><th>截止日期</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody id="tasks"><tr><td colspan="5" class="empty">加载中…</td></tr></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>待处理发现</h2>
+    <table>
+      <thead><tr><th>主机</th><th>检查项</th><th>严重度</th><th>状态</th><th>操作</th><th>整改</th></tr></thead>
+      <tbody id="findings"><tr><td colspan="6" class="empty">加载中…</td></tr></tbody>
+    </table>
+  </section>
+</main>
+
+<div id="toast"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+let currentRole = localStorage.getItem("secops.role") || "viewer";
+const actorInput = $("actor");
+actorInput.value = localStorage.getItem("secops.approver") || localStorage.getItem("secops.user") || "";
+actorInput.addEventListener("change", () => localStorage.setItem("secops.approver", actorInput.value.trim()));
+$("who").textContent = `${localStorage.getItem("secops.user") || "-"} · ${currentRole}`;
+
+function logout() {
+  localStorage.removeItem("secops.token");
+  localStorage.removeItem("secops.user");
+  localStorage.removeItem("secops.role");
+  location.replace("/login");
+}
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function toast(message, bad) {
+  const el = $("toast");
+  el.textContent = message;
+  el.style.background = bad ? "#b42318" : "#101828";
+  el.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.remove("show"), 3000);
+}
+async function api(path, options = {}) {
+  const token = localStorage.getItem("secops.token");
+  if (!token) {
+    location.replace("/login");
+    throw new Error("未登录");
+  }
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      ...(options.headers || {}),
+    },
+  });
+  if (response.status === 401) {
+    logout();
+    throw new Error("登录已过期");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || response.statusText);
+  return data;
+}
+
+function renderPosture(posture) {
+  const findings = posture.findings;
+  $("stat-total").textContent = findings.total;
+  const open = (findings.by_status.open || 0) + (findings.by_status.acknowledged || 0);
+  $("stat-open").textContent = open;
+  $("stat-failed").textContent = findings.by_result.failed || 0;
+  $("digest").textContent = findings.evidence_digest;
+
+  const controls = posture.controls || [];
+  const covered = controls.filter((item) => item.total > 0).length;
+  $("stat-controls").textContent = `${covered}/${controls.length}`;
+  $("stat-overdue").textContent = posture.tasks?.overdue || 0;
+
+  const frameworks = Object.entries(findings.frameworks || {});
+  $("frameworks").innerHTML = frameworks.length
+    ? frameworks.map(([name, item]) => `<tr>
+        <td class="mono">${esc(name)}</td>
+        <td>${item.total}</td>
+        <td>${item.failed}</td>
+        <td>${item.open}</td>
+      </tr>`).join("")
+    : '<tr><td colspan="4" class="empty">还没有合规发现。</td></tr>';
+}
+
+function renderControls(rows) {
+  if (!rows.length) {
+    $("controls").innerHTML = '<tr><td colspan="5" class="empty">目录未加载。</td></tr>';
+    return;
+  }
+  $("controls").innerHTML = rows.map((row) => `<tr>
+    <td class="mono">${esc(row.control_id)}</td>
+    <td>${esc(row.category)}<div class="muted">${esc(row.name)}</div></td>
+    <td>${row.total}</td>
+    <td>${row.failed}</td>
+    <td>${row.open}</td>
+  </tr>`).join("");
+}
+
+function renderTasks(rows) {
+  if (!rows.length) {
+    $("tasks").innerHTML = '<tr><td colspan="5" class="empty">还没有整改任务。</td></tr>';
+    return;
+  }
+  const canEdit = ["admin", "analyst"].includes(currentRole);
+  const today = new Date().toISOString().slice(0, 10);
+  $("tasks").innerHTML = rows.map((row) => {
+    const overdue = ["open", "in_progress"].includes(row.status) && row.due_date < today;
+    const buttons = canEdit
+      ? [
+          row.status === "open" ? `<button class="warn" onclick="updateTask('${esc(row.task_id)}','in_progress',this)">开始</button>` : "",
+          ["open", "in_progress"].includes(row.status) ? `<button class="ok" onclick="updateTask('${esc(row.task_id)}','done',this)">完成</button>` : "",
+          row.status === "done" ? `<button class="warn" onclick="updateTask('${esc(row.task_id)}','verified',this)">验证</button>` : "",
+        ].join("")
+      : '<span class="muted">只读角色</span>';
+    return `<tr>
+      <td class="mono">${esc(row.task_id)}<div class="muted">${esc(row.finding_key)}</div></td>
+      <td>${esc(row.owner)}</td>
+      <td>${esc(row.due_date)} ${overdue ? '<span class="badge overdue">逾期</span>' : ""}</td>
+      <td><span class="badge ${esc(row.status)}">${esc(row.status)}</span></td>
+      <td>${buttons}</td>
+    </tr>`;
+  }).join("");
+}
+
+function renderFindings(rows) {
+  if (!rows.length) {
+    $("findings").innerHTML = '<tr><td colspan="6" class="empty">没有待处理发现。</td></tr>';
+    return;
+  }
+  const canEdit = ["admin", "analyst"].includes(currentRole);
+  $("findings").innerHTML = rows.map((row) => {
+    const key = esc(row.finding_key);
+    return `<tr>
+      <td class="mono">${esc(row.host)}</td>
+      <td>
+        <div>${esc(row.title || row.check_id || "-")}</div>
+        <div class="muted mono">${esc(row.policy || "")} · ${esc(row.check_id || "")} · ${esc(row.control_id || "未映射")}</div>
+      </td>
+      <td><span class="badge ${esc(row.severity)}">${esc(row.severity)}</span></td>
+      <td><span class="badge ${esc(row.status)}">${esc(row.status)}</span></td>
+      <td>
+        ${canEdit
+          ? `<button class="warn" onclick="setStatus('${key}','acknowledged',this)">确认</button>
+             <button class="risk" onclick="setStatus('${key}','risk_accepted',this)">接受风险</button>
+             <button class="ok" onclick="setStatus('${key}','fixed',this)">已修复</button>`
+          : '<span class="muted">只读角色</span>'}
+      </td>
+      <td>${canEdit ? `<button class="risk" onclick="assignTask('${key}')">派整改</button>` : "-"}</td>
+    </tr>`;
+  }).join("");
+}
+
+async function setStatus(key, status, button) {
+  button.disabled = true;
+  try {
+    await api(`/api/compliance/findings/${key}/status`, {
+      method: "POST",
+      body: JSON.stringify({ status, actor: actorInput.value.trim(), note: "" }),
+    });
+    toast(`已置为 ${status}`);
+    await refresh();
+  } catch (error) {
+    toast(error.message, true);
+    button.disabled = false;
+  }
+}
+
+async function assignTask(key) {
+  const owner = prompt("整改负责人", actorInput.value.trim());
+  if (!owner) return;
+  const due = new Date();
+  due.setDate(due.getDate() + 14);
+  const dueDate = prompt("截止日期（YYYY-MM-DD）", due.toISOString().slice(0, 10));
+  if (!dueDate) return;
+  try {
+    await api(`/api/compliance/findings/${key}/task`, {
+      method: "POST",
+      body: JSON.stringify({ owner: owner.trim(), due_date: dueDate.trim(), note: "" }),
+    });
+    toast("整改任务已创建");
+    await refresh();
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+async function updateTask(taskId, status, button) {
+  button.disabled = true;
+  try {
+    await api(`/api/compliance/tasks/${taskId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    });
+    toast(`任务已置为 ${status}`);
+    await refresh();
+  } catch (error) {
+    toast(error.message, true);
+    button.disabled = false;
+  }
+}
+
+async function refresh() {
+  try {
+    const me = await api("/api/auth/me");
+    currentRole = me.role;
+    localStorage.setItem("secops.role", me.role);
+    $("who").textContent = `${me.username} · ${me.role}`;
+
+    const [posture, findings, tasks] = await Promise.all([
+      api("/api/compliance/posture"),
+      api("/api/compliance/findings?status=open&limit=200"),
+      api("/api/compliance/tasks"),
+    ]);
+    renderPosture(posture);
+    renderControls(posture.controls);
+    renderTasks(tasks.tasks);
+    renderFindings(findings.findings);
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+if (!localStorage.getItem("secops.token")) {
+  location.replace("/login");
+} else {
+  refresh();
+  setInterval(refresh, 8000);
+}
+</script>
+</body>
+</html>

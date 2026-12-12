@@ -1,0 +1,16 @@
+{"doc_id":"rb-ssh-brute","title":"SSH 暴力破解处置","content":"确认源 IP 与失败次数；检查是否存在成功登录；对边界防火墙提交封禁；封禁前确认不是办公出口/扫描器；封禁后观察是否转移目标；保留 auth.log 与告警作为证据。","tags":["ssh_bruteforce","block_ip","brute-force"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-ssh-single","title":"单次 SSH 失败降噪","content":"单次失败通常是密码输错或自动化任务；核对源 IP 是否内部资产；确认无成功登录后关单；同一源短时间重复出现则升级为暴破。","tags":["ssh_auth_failure","false-positive","close"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-fim","title":"文件完整性篡改处置","content":"确认变更文件路径与进程；比对基线哈希；检查是否发布/配置变更；关键系统文件被改先隔离取证，不要直接覆盖；保留 diff 与进程树。","tags":["fim_tamper","forensic","integrity"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-web-scan","title":"Web 扫描与攻击处置","content":"查看 WAF/访问日志中的 URI 与 payload；判断是否扫描器；命中注入/上传特征时升级；封禁前确认业务来源；保留请求样本。","tags":["web_scan","waf","investigate"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-port-scan","title":"内网端口扫描降噪","content":"内网扫描多来自资产测绘/漏洞扫描；核对扫描器白名单；非白名单源持续扫描时联系资产负责人；不需要封禁时直接关单。","tags":["port_scan_internal","internal","close"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-failed-logon","title":"Windows 登录失败处置","content":"区分单机手误与口令喷洒；按源 IP 聚合失败次数；达到阈值按暴破处理；检查 4625/4624 事件与账号锁定状态。","tags":["failed_logon","windows","4625"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-suspicious-login","title":"异常登录成功处置","content":"核对登录时间、地理位置、设备指纹；确认是否为本人/VPN；检查登录后命令与横向移动；无法确认时联系账号负责人并强制改密。","tags":["suspicious_login","account","investigate"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-unknown-malicious","title":"未知告警 + 恶意 IOC 处置","content":"规则不认识但 IOC 命中恶意时不能直接关单；先查情报标签与历史告警；确认资产重要度；关键资产转人工调查并升级；保留 IOC 与时间线。","tags":["unknown","malicious","ioc","investigate"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-compliance","title":"SCA 合规整改流程","content":"按控制项聚合失败检查；派发整改任务给资产负责人；设置截止日期；修复后重扫并验证；证据指纹与状态变化写入审计链。","tags":["compliance","sca","remediation"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-isolate-host","title":"主机隔离操作","content":"隔离前确认业务影响与负责人；保留内存/进程/网络连接；通过 EDR 或交换机 ACL 隔离；隔离后只允许取证通道；记录操作人与审批人。","tags":["isolate_host","containment","edr"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-block-ip","title":"边界封禁操作","content":"确认目标 IP 不属于 CDN/办公出口；检查是否有业务白名单；在边界防火墙封禁并设置有效期；封禁后验证生效；记录审批令牌与动作台账。","tags":["block_ip","firewall","approval"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-audit-chain","title":"审计链核验","content":"逐条校验 prev_hash 与 hash；确认事件数量与时间范围；发现断链先保全现场；生产环境需配合外部锚点防尾部截断。","tags":["audit","hash-chain","evidence"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-false-positive","title":"误报降噪与关单","content":"确认规则触发条件与资产角色；核对历史同类告警；内部扫描器/监控探针加入白名单；关单时写明理由，便于后续规则调优。","tags":["false-positive","tuning","close"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-escalation","title":"升级与通知","content":"高危/关键资产事件 15 分钟内升级；通知资产负责人和安全值班；涉及数据泄露走应急流程；升级记录写入案件时间线。","tags":["escalation","oncall","incident"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-evidence","title":"证据保全","content":"保留原始告警 JSON、日志片段、进程与网络快照；记录采集人/时间/哈希；证据文件只读存放；审计链覆盖证据摘要。","tags":["evidence","forensic","chain-of-custody"],"source":"内部运行手册（示例）"}
+{"doc_id":"rb-wazuh-rule","title":"Wazuh 规则调优","content":"确认规则 ID 与 level；区分单条触发与聚合触发；调整 frequency/timeframe 前先看误报率；规则变更走评审并回放历史告警验证。","tags":["wazuh","rule","tuning"],"source":"内部运行手册（示例）"}

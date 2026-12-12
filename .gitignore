@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.uv-cache/
+.pytest_cache/
+.pytest-basetemp/
+pytest-of-*/
+*.egg-info/
+
+# pip 中断残留的临时目录 / 编辑器配置
+pip-*/
+.idea/
+
+# 运行期数据（SQLite / 检查点）
+data/
+*.db
+*.db-wal
+*.db-shm
