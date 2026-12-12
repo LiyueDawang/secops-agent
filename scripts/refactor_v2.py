@@ -143,8 +143,17 @@ def map_module(mod: str) -> str:
 
 
 def resolve_relative(file_rel: str, dots: str, mod: str) -> str:
-    """把相对 import 解析成旧绝对模块名。"""
-    pkg = module_path(file_rel).rsplit(".", 1)[0]
+    """把相对 import 解析成旧绝对模块名。
+
+    注意 __init__.py：module_path() 返回的已经是包名，不能再 rsplit 掉一级；
+    普通模块才需要去掉模块名得到所在包。
+    """
+    p = file_rel.replace("\\", "/")
+    full = module_path(p)
+    if p.endswith("__init__.py"):
+        pkg = full
+    else:
+        pkg = full.rsplit(".", 1)[0]
     level = len(dots)
     parts = pkg.split(".")
     if level > 1:
