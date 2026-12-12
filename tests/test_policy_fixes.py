@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from secops.agents.triage.classifier import RuleBasedClassifier
+from secops.domain.security.workflow.classifier import RuleBasedClassifier
 from secops.app import build_app
 
 

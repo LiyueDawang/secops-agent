@@ -13,7 +13,6 @@ RUN pip install --disable-pip-version-check \
     -r requirements.txt
 
 COPY alembic.ini .
-COPY migrations ./migrations
 COPY src ./src
 COPY scripts/docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod +x ./docker-entrypoint.sh

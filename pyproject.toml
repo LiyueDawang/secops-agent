@@ -32,7 +32,7 @@ dev = ["pytest>=8", "httpx>=0.27"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-secops = ["api/static/*.html", "knowledge/*.jsonl"]
+secops = ["platform/api/static/*.html", "agent/rag/*.jsonl"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

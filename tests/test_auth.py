@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from secops.api.app import create_app
-from secops.auth.passwords import hash_password, verify_password
-from secops.auth.tokens import TokenError, issue_token, verify_token
+from secops.platform.api.app import create_app
+from secops.platform.auth.passwords import hash_password, verify_password
+from secops.platform.auth.tokens import TokenError, issue_token, verify_token
 
 PASSWORD = "Passw0rd!"
 SSH = {

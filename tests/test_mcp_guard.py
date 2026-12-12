@@ -9,8 +9,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from secops.app import build_app
-from secops.mcp_gateway.guard import GuardedToolRegistry, MCPGuardClient, ToolDenied
-from secops.tooling import ToolRegistry
+from secops.agent.tools.guard import GuardedToolRegistry, MCPGuardClient, ToolDenied
+from secops.domain.security.tools import ToolRegistry
 
 ACTION = {"action_id": "block_ip-1", "kind": "block_ip", "target": "203.0.113.5"}
 

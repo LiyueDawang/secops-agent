@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 
-from secops.eval import evaluate
-from secops.ingest.replay import replay
-from secops.ingest.wazuh import normalize
+from secops.agent.eval import evaluate
+from secops.domain.security.ingest.replay import replay
+from secops.domain.security.ingest.wazuh import normalize
 
 
 def test_evaluate_synthetic():

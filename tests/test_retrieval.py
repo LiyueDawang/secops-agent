@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from secops.eval.retrieval import evaluate, load_queries
-from secops.knowledge import load_default
+from secops.agent.eval.retrieval import evaluate, load_queries
+from secops.agent.rag import load_default
 
 TASKS = Path(__file__).resolve().parents[1] / "eval" / "retrieval_tasks.jsonl"
 

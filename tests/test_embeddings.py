@@ -7,10 +7,10 @@ import uuid
 
 import pytest
 
-from secops.knowledge import Document
-from secops.knowledge.embeddings import OllamaEmbedder
-from secops.knowledge.pgvector import PgVectorIndex
-from secops.knowledge.vector import NeuralVectorIndex
+from secops.agent.rag import Document
+from secops.agent.rag.embeddings import OllamaEmbedder
+from secops.agent.rag.pgvector import PgVectorIndex
+from secops.agent.rag.vector import NeuralVectorIndex
 
 DOCS = [
     Document("ssh", "SSH brute force", "block attacker ip", ("ssh_bruteforce",), "test"),

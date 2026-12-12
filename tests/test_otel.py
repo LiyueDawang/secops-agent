@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import secops.observability as observability
+import secops.agent.observability.observability as observability
 
 
 class FakeSpan:

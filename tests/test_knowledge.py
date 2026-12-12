@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from secops.app import build_app
-from secops.knowledge import load_default
+from secops.agent.rag import load_default
 
 
 def test_bm25_returns_expected_runbooks():

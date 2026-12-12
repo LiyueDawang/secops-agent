@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from secops.eval.agent import file_sha256, load_tasks
+from secops.agent.eval.agent import file_sha256, load_tasks
 
 TASK_FILE = Path(__file__).resolve().parents[1] / "eval" / "tasks" / "heldout_tasks.jsonl"
 TASK_FILE_V2 = (

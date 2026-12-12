@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from secops.eval.agent import run_tasks
+from secops.agent.eval.agent import run_tasks
 
 TASKS = [
     {

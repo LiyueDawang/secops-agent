@@ -16,21 +16,22 @@ import psycopg
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from .agents.triage.classifier import Classifier, classifier_from_env
-from .agents.triage.graph import build_triage_graph
-from .agents.triage.memory import CaseMemory
-from .agents.triage.service import TriageService
-from .audit import AuditChain
-from .cancellation import CancelRegistry
-from .knowledge import load_default
-from .mcp_gateway.client import MCPToolClient
-from .mcp_gateway.guard import GuardedToolRegistry, MCPGuardClient
-from .mcp_gateway.registry import MCPToolRegistry
-from .observability import setup_telemetry
-from .runtime.langgraph_runtime import LangGraphRuntime
-from .store import Store
-from .tooling import ToolRegistry
-from .tracing import TraceRecorder
+from secops.domain.security.workflow.classifier import Classifier, classifier_from_env
+from secops.domain.security.workflow.graph import build_triage_graph
+from secops.domain.security.compliance import catalog, map_control
+from secops.domain.security.tools import ToolRegistry
+from secops.agent.memory.case_memory import CaseMemory
+from secops.domain.security.workflow.service import TriageService
+from secops.platform.audit import AuditChain
+from secops.agent.guardrails.cancellation import CancelRegistry
+from secops.agent.rag import load_default
+from secops.agent.tools.client import MCPToolClient
+from secops.agent.tools.guard import GuardedToolRegistry, MCPGuardClient
+from secops.agent.tools.registry import MCPToolRegistry
+from secops.agent.observability.observability import setup_telemetry
+from secops.agent.runtime.langgraph_runtime import LangGraphRuntime
+from secops.platform.store import Store
+from secops.agent.observability.tracing import TraceRecorder
 
 
 @dataclass
@@ -69,7 +70,8 @@ def build_app(
     """
     Path(checkpoint_path).parent.mkdir(parents=True, exist_ok=True)
 
-    store = Store(database)
+    # 装配根注入合规映射：platform/store 不反向 import domain，保持分层单向
+    store = Store(database, control_catalog=catalog, control_mapper=map_control)
     auditor = AuditChain(store)
     clf = classifier or classifier_from_env()
     kb = knowledge if knowledge is not None else load_default()
@@ -90,7 +92,7 @@ def build_app(
         try:
             tool_client = MCPToolClient(
                 sys.executable,
-                ["-m", "secops.mcp_gateway.tools_server"],
+                ["-m", "secops.domain.security.tools.server"],
                 env=env,
             ).start()
         except Exception:

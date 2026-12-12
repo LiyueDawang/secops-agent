@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from secops.app import build_app  # noqa: E402
-from secops.models import case_view  # noqa: E402
+from secops.platform.models import case_view  # noqa: E402
 
 DATA = ROOT / "data"
 STORE_DB = DATA / "store.db"

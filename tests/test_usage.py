@@ -5,10 +5,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from secops.api.app import create_app
+from secops.platform.api.app import create_app
 from secops.app import build_app
-from secops.auth.passwords import hash_password
-from secops.tracing import TokenBudgetExceeded
+from secops.platform.auth.passwords import hash_password
+from secops.agent.observability.tracing import TokenBudgetExceeded
 
 LOW = {
     "rule": "port_scan_internal",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from secops.knowledge.chunking import (
+from secops.agent.rag.chunking import (
     build_parent_child,
     chunk_document,
     chunk_fixed,

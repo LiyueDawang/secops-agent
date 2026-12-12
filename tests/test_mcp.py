@@ -8,8 +8,8 @@ import sys
 import pytest
 
 from secops.app import build_app
-from secops.mcp_gateway.approval import issue_approval, verify_approval
-from secops.mcp_gateway.client import MCPToolClient, MCPToolError
+from secops.agent.tools.approval import issue_approval, verify_approval
+from secops.agent.tools.client import MCPToolClient, MCPToolError
 
 SECRET = "test-mcp-secret"
 SSH = {
@@ -27,7 +27,7 @@ def client():
     env = dict(os.environ)
     env["PYTHONUTF8"] = "1"
     instance = MCPToolClient(
-        sys.executable, ["-m", "secops.mcp_gateway.tools_server"], env=env
+        sys.executable, ["-m", "secops.domain.security.tools.server"], env=env
     ).start()
     yield instance
     instance.close()

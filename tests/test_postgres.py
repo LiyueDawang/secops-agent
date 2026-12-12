@@ -17,8 +17,9 @@ from alembic.config import Config
 from sqlalchemy import create_engine, inspect
 
 from secops.app import build_app
-from secops.audit import AuditChain
-from secops.store import CaseBusy, Store, metadata
+from secops.platform.audit import AuditChain
+from secops.platform.store import CaseBusy, Store, metadata
+from secops.domain.security.compliance import catalog, map_control
 
 URL = os.environ.get("SECOPS_TEST_POSTGRES")
 pytestmark = pytest.mark.skipif(
@@ -50,7 +51,7 @@ def _clean(store: Store) -> None:
 
 @pytest.fixture()
 def store():
-    instance = Store(URL, create_schema=True)
+    instance = Store(URL, create_schema=True, control_catalog=catalog, control_mapper=map_control)
     _clean(instance)
     yield instance
     instance.close()
@@ -93,7 +94,7 @@ def test_audit_chain_on_postgres(store):
 
 
 def test_triage_flow_on_postgres(tmp_path):
-    clean = Store(URL, create_schema=True)
+    clean = Store(URL, create_schema=True, control_catalog=catalog, control_mapper=map_control)
     _clean(clean)
     clean.close()
 
@@ -116,9 +117,9 @@ def test_triage_flow_on_postgres(tmp_path):
 def test_api_on_postgres(tmp_path):
     from fastapi.testclient import TestClient
 
-    from secops.api.app import create_app
+    from secops.platform.api.app import create_app
 
-    clean = Store(URL, create_schema=True)
+    clean = Store(URL, create_schema=True, control_catalog=catalog, control_mapper=map_control)
     _clean(clean)
     clean.close()
 
@@ -128,7 +129,7 @@ def test_api_on_postgres(tmp_path):
         sweep_interval=0,
     )
     with TestClient(app) as client:
-        from secops.auth.passwords import hash_password
+        from secops.platform.auth.passwords import hash_password
 
         store = client.app.state.ctx.store
         store.create_user("pgadmin", "t1", hash_password("Passw0rd!"), "admin")
@@ -154,7 +155,7 @@ def test_api_on_postgres(tmp_path):
 
 
 def test_findings_on_postgres():
-    store = Store(URL, create_schema=True)
+    store = Store(URL, create_schema=True, control_catalog=catalog, control_mapper=map_control)
     _clean(store)
     try:
         store.seed_controls()
@@ -191,7 +192,7 @@ def test_findings_on_postgres():
 
 
 def test_checkpoint_survives_app_restart(tmp_path):
-    clean = Store(URL, create_schema=True)
+    clean = Store(URL, create_schema=True, control_catalog=catalog, control_mapper=map_control)
     _clean(clean)
     clean.close()
 
@@ -213,8 +214,8 @@ def test_checkpoint_survives_app_restart(tmp_path):
 
 
 def test_case_lock_is_cross_connection():
-    first = Store(URL, create_schema=True)
-    second = Store(URL, create_schema=True)
+    first = Store(URL, create_schema=True, control_catalog=catalog, control_mapper=map_control)
+    second = Store(URL, create_schema=True, control_catalog=catalog, control_mapper=map_control)
     try:
         with first.case_lock("lock-case"):
             with pytest.raises(CaseBusy):
@@ -264,3 +265,4 @@ def test_alembic_migration_creates_schema():
         "case_queue",
     } <= tables
     assert "alembic_version" in tables
+

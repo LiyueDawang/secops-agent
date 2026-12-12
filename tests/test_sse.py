@@ -6,8 +6,8 @@ import json
 
 from fastapi.testclient import TestClient
 
-from secops.api.app import create_app
-from secops.auth.passwords import hash_password
+from secops.platform.api.app import create_app
+from secops.platform.auth.passwords import hash_password
 
 PASSWORD = "Passw0rd!"
 SSH = {

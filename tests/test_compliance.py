@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from secops.api.app import create_app
-from secops.auth.passwords import hash_password
-from secops.ingest.replay import replay
-from secops.ingest.wazuh import normalize
-from secops.store import Store
+from secops.platform.api.app import create_app
+from secops.platform.auth.passwords import hash_password
+from secops.domain.security.ingest.replay import replay
+from secops.domain.security.ingest.wazuh import normalize
+from secops.platform.store import Store
+from secops.domain.security.compliance import catalog, map_control
 
 PASSWORD = "Passw0rd!"
 
@@ -43,7 +44,7 @@ assert SCA is not None
 
 
 def test_finding_upsert_dedupes_and_preserves_risk_acceptance(tmp_path):
-    store = Store(str(tmp_path / "store.db"))
+    store = Store(str(tmp_path / "store.db"), control_catalog=catalog, control_mapper=map_control)
     try:
         key = store.upsert_finding_from_alert(SCA, "t1")
         assert store.get_finding(key)["status"] == "open"
@@ -65,7 +66,7 @@ def test_finding_upsert_dedupes_and_preserves_risk_acceptance(tmp_path):
 
 
 def test_control_mapping_and_task_lifecycle(tmp_path):
-    store = Store(str(tmp_path / "store.db"))
+    store = Store(str(tmp_path / "store.db"), control_catalog=catalog, control_mapper=map_control)
     try:
         store.seed_controls()
         assert len(store.list_controls()) >= 16
@@ -110,7 +111,7 @@ def test_replay_routes_compliance_to_findings(tmp_path):
     assert stats["findings"] == 1
     assert stats["total"] == 0
 
-    store = Store(store_path)
+    store = Store(store_path, control_catalog=catalog, control_mapper=map_control)
     try:
         assert store.count_cases() == 0
         assert len(store.list_findings()) == 1
@@ -186,3 +187,4 @@ def test_compliance_api(tmp_path):
         page = client.get("/compliance")
         assert page.status_code == 200
         assert "合规" in page.text
+

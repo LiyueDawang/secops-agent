@@ -18,4 +18,5 @@ if defined SECOPS_TOOL_TRANSPORT (
 ) else (
     echo Tools:    local
 )
-".venv\Scripts\python.exe" -m secops.api
+".venv\Scripts\python.exe" -m secops.platform.api
+

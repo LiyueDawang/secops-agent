@@ -8,8 +8,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from secops.llm.calibrate import CalibrationError, calibrate_endpoint
-from secops.llm.pricing import estimate_cost
+from secops.agent.llm.calibrate import CalibrationError, calibrate_endpoint
+from secops.agent.llm.pricing import estimate_cost
 
 
 class _Handler(BaseHTTPRequestHandler):

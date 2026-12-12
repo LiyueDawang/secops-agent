@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from secops.agents.triage.memory import CaseMemory
+from secops.agent.memory.case_memory import CaseMemory
 from secops.app import build_app
 
 SSH = {

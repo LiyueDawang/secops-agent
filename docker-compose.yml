@@ -52,7 +52,7 @@ services:
     command:
       - sh
       - -c
-      - python -m alembic upgrade head && python -m secops.worker --interval 2
+      - python -m alembic upgrade head && python -m secops.platform.worker --interval 2
     depends_on:
       db:
         condition: service_healthy
@@ -81,3 +81,4 @@ services:
 
 volumes:
   pgdata:
+

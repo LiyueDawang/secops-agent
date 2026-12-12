@@ -5,10 +5,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from secops.api.app import create_app
+from secops.platform.api.app import create_app
 from secops.app import build_app
-from secops.auth.passwords import hash_password
-from secops.cancellation import CancelRegistry, RunCancelled
+from secops.platform.auth.passwords import hash_password
+from secops.agent.guardrails.cancellation import CancelRegistry, RunCancelled
 
 PASSWORD = "Passw0rd!"
 SSH = {

@@ -9,10 +9,10 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from secops.agents.triage.classifier import RuleBasedClassifier
-from secops.ingest.collector import collect_file, collect_stream, fetch_indexer
-from secops.ingest.replay import replay
-from secops.ingest.wazuh import normalize, severity_from_level
+from secops.domain.security.workflow.classifier import RuleBasedClassifier
+from secops.domain.security.ingest.collector import collect_file, collect_stream, fetch_indexer
+from secops.domain.security.ingest.replay import replay
+from secops.domain.security.ingest.wazuh import normalize, severity_from_level
 
 SSH = {
     "timestamp": "2026-12-07T00:01:02.123+0000",

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from secops.knowledge import load_default
-from secops.knowledge.query_expansion import expand_query
-from secops.knowledge.rrf import rrf_fuse
+from secops.agent.rag import load_default
+from secops.agent.rag.query_expansion import expand_query
+from secops.agent.rag.rrf import rrf_fuse
 
 
 def test_rrf_fuse_accumulates_across_paths():

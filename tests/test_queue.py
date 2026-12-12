@@ -6,10 +6,10 @@ import json
 
 from fastapi.testclient import TestClient
 
-from secops.api.app import create_app
+from secops.platform.api.app import create_app
 from secops.app import build_app
-from secops.auth.passwords import hash_password
-from secops.worker import process_once
+from secops.platform.auth.passwords import hash_password
+from secops.platform.worker import process_once
 
 LOW = {
     "rule": "port_scan_internal",
