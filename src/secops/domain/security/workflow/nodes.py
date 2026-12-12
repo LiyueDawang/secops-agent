@@ -10,6 +10,7 @@ from typing import Any, Callable
 
 from langgraph.types import interrupt
 
+from secops.agent.context import triage_context
 from secops.platform.audit import AuditChain
 from secops.platform.models import CaseStatus
 from secops.domain.security.tools import ToolRegistry
@@ -40,6 +41,7 @@ def build_nodes(
     classifier: Classifier,
     knowledge=None,
     memory=None,
+    investigator=None,
 ) -> dict[str, NodeFn]:
     def normalize(state: TriageState) -> dict[str, Any]:
         """告警归一化：校验必填字段、补默认值；缺 rule/host 直接抛错（不猜）。"""
@@ -160,6 +162,30 @@ def build_nodes(
                     for case in prior[:3]
                 ],
             }
+        # 显式 handoff：只有 investigate 决策才把案件交给调查子图；
+        # 子图失败不影响主流程（降级为人工调查），这是"子 Agent 挂了"的兜底
+        if plan["decision"] == "investigate" and investigator is not None:
+            plan["handoff"] = {
+                "skill": "investigate.case",
+                "condition": "decision=investigate",
+            }
+            try:
+                plan["investigation"] = investigator(
+                    alert=alert,
+                    asset=state.get("asset") or {},
+                    intel=state.get("intel") or {},
+                )
+            except Exception as exc:  # noqa: BLE001 - handoff 失败要降级而不是炸主链
+                plan["investigation"] = {"status": "failed", "error": str(exc)}
+        # 上下文工程：按预算裁剪并记录用量；审批证据 pinned，预算再紧也不会被裁
+        bundle = triage_context(
+            alert,
+            classification,
+            plan,
+            knowledge=state.get("knowledge"),
+            prior_cases=prior,
+        )
+        plan["context"] = bundle.to_dict()
         return {"plan": plan}
 
     def approval(state: TriageState) -> dict[str, Any]:
@@ -186,6 +212,8 @@ def build_nodes(
                 "runbook": plan.get("runbook"),
                 # 历史先例（无先例时为空列表，键恒存在，审批台可稳定渲染）
                 "prior_cases": plan.get("prior_cases", {}).get("top", []),
+                # 上下文工程结果：审批人能看到"模型/系统实际参考了什么、裁掉了什么"
+                "context": plan.get("context"),
                 "options": ["approve", "reject"],
                 "expires_in_seconds": 900,
             }

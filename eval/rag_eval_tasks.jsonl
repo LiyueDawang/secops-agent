@@ -1,0 +1,50 @@
+{"query": "ssh_bruteforce high", "expected_doc_id": "rb-ssh-brute", "source": "retrieval-v1"}
+{"query": "暴力破解 封禁", "expected_doc_id": "rb-ssh-brute", "source": "retrieval-v1"}
+{"query": "单次 SSH 认证失败", "expected_doc_id": "rb-ssh-single", "source": "retrieval-v1"}
+{"query": "fim_tamper", "expected_doc_id": "rb-fim", "source": "retrieval-v1"}
+{"query": "文件完整性 篡改 取证", "expected_doc_id": "rb-fim", "source": "retrieval-v1"}
+{"query": "web_scan", "expected_doc_id": "rb-web-scan", "source": "retrieval-v1"}
+{"query": "Web 扫描 WAF", "expected_doc_id": "rb-web-scan", "source": "retrieval-v1"}
+{"query": "port_scan_internal", "expected_doc_id": "rb-port-scan", "source": "retrieval-v1"}
+{"query": "内网 端口扫描 降噪", "expected_doc_id": "rb-port-scan", "source": "retrieval-v1"}
+{"query": "failed_logon 4625", "expected_doc_id": "rb-failed-logon", "source": "retrieval-v1"}
+{"query": "Windows 登录失败 口令喷洒", "expected_doc_id": "rb-failed-logon", "source": "retrieval-v1"}
+{"query": "suspicious_login 异常登录", "expected_doc_id": "rb-suspicious-login", "source": "retrieval-v1"}
+{"query": "unknown malicious IOC", "expected_doc_id": "rb-unknown-malicious", "source": "retrieval-v1"}
+{"query": "未知告警 恶意情报", "expected_doc_id": "rb-unknown-malicious", "source": "retrieval-v1"}
+{"query": "compliance SCA 整改", "expected_doc_id": "rb-compliance", "source": "retrieval-v1"}
+{"query": "主机隔离 isolate", "expected_doc_id": "rb-isolate-host", "source": "retrieval-v1"}
+{"query": "边界封禁 防火墙 block ip", "expected_doc_id": "rb-block-ip", "source": "retrieval-v1"}
+{"query": "审计链 哈希 校验", "expected_doc_id": "rb-audit-chain", "source": "retrieval-v1"}
+{"query": "误报 降噪 关单", "expected_doc_id": "rb-false-positive", "source": "retrieval-v1"}
+{"query": "证据保全 取证", "expected_doc_id": "rb-evidence", "source": "retrieval-v1"}
+{"query": "Wazuh 规则 调优", "expected_doc_id": "rb-wazuh-rule", "source": "retrieval-v1"}
+{"query": "升级 通知 值班", "expected_doc_id": "rb-escalation", "source": "retrieval-v1"}
+{"query": "SSH 暴力破解处置", "expected_doc_id": "rb-ssh-brute", "source": "runbook-title"}
+{"query": "确认源 IP 与失败次数；检查是否存", "expected_doc_id": "rb-ssh-brute", "source": "runbook-snippet"}
+{"query": "单次 SSH 失败降噪", "expected_doc_id": "rb-ssh-single", "source": "runbook-title"}
+{"query": "单次失败通常是密码输错或自动化任务；", "expected_doc_id": "rb-ssh-single", "source": "runbook-snippet"}
+{"query": "文件完整性篡改处置", "expected_doc_id": "rb-fim", "source": "runbook-title"}
+{"query": "确认变更文件路径与进程；比对基线哈希", "expected_doc_id": "rb-fim", "source": "runbook-snippet"}
+{"query": "Web 扫描与攻击处置", "expected_doc_id": "rb-web-scan", "source": "runbook-title"}
+{"query": "查看 WAF/访问日志中的 URI", "expected_doc_id": "rb-web-scan", "source": "runbook-snippet"}
+{"query": "内网端口扫描降噪", "expected_doc_id": "rb-port-scan", "source": "runbook-title"}
+{"query": "内网扫描多来自资产测绘/漏洞扫描；核", "expected_doc_id": "rb-port-scan", "source": "runbook-snippet"}
+{"query": "Windows 登录失败处置", "expected_doc_id": "rb-failed-logon", "source": "runbook-title"}
+{"query": "区分单机手误与口令喷洒；按源 IP", "expected_doc_id": "rb-failed-logon", "source": "runbook-snippet"}
+{"query": "异常登录成功处置", "expected_doc_id": "rb-suspicious-login", "source": "runbook-title"}
+{"query": "核对登录时间、地理位置、设备指纹；确", "expected_doc_id": "rb-suspicious-login", "source": "runbook-snippet"}
+{"query": "未知告警 + 恶意 IOC 处置", "expected_doc_id": "rb-unknown-malicious", "source": "runbook-title"}
+{"query": "规则不认识但 IOC 命中恶意时不能", "expected_doc_id": "rb-unknown-malicious", "source": "runbook-snippet"}
+{"query": "SCA 合规整改流程", "expected_doc_id": "rb-compliance", "source": "runbook-title"}
+{"query": "按控制项聚合失败检查；派发整改任务给", "expected_doc_id": "rb-compliance", "source": "runbook-snippet"}
+{"query": "主机隔离操作", "expected_doc_id": "rb-isolate-host", "source": "runbook-title"}
+{"query": "隔离前确认业务影响与负责人；保留内存", "expected_doc_id": "rb-isolate-host", "source": "runbook-snippet"}
+{"query": "边界封禁操作", "expected_doc_id": "rb-block-ip", "source": "runbook-title"}
+{"query": "确认目标 IP 不属于 CDN/办公", "expected_doc_id": "rb-block-ip", "source": "runbook-snippet"}
+{"query": "审计链核验", "expected_doc_id": "rb-audit-chain", "source": "runbook-title"}
+{"query": "逐条校验 prev_hash 与 h", "expected_doc_id": "rb-audit-chain", "source": "runbook-snippet"}
+{"query": "误报降噪与关单", "expected_doc_id": "rb-false-positive", "source": "runbook-title"}
+{"query": "确认规则触发条件与资产角色；核对历史", "expected_doc_id": "rb-false-positive", "source": "runbook-snippet"}
+{"query": "升级与通知", "expected_doc_id": "rb-escalation", "source": "runbook-title"}
+{"query": "高危/关键资产事件 15 分钟内升级", "expected_doc_id": "rb-escalation", "source": "runbook-snippet"}

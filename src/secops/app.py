@@ -115,6 +115,27 @@ def build_app(
             ),
         )
 
+    # 调查子图 handoff：默认关闭（SECOPS_INVESTIGATION=1 开启），
+    # 避免改变主链评测基线；开启后 decide=investigate 的案件会多一个 artifact
+    investigator = None
+    if os.environ.get("SECOPS_INVESTIGATION") == "1":
+        from secops.agent.a2a import HandoffContract
+        from secops.domain.security.workflow.investigation import (
+            make_investigation_handler,
+        )
+
+        contract = HandoffContract()
+        contract.register("investigate.case", make_investigation_handler(tools))
+
+        def investigator(alert, asset=None, intel=None):  # noqa: ARG001 - 统一签名
+            task = contract.delegate(
+                task_id=f"inv:{alert.get('rule')}:{alert.get('host')}",
+                context_id=str(alert.get("host") or "tenant"),
+                skill_id="investigate.case",
+                payload={"alert": alert, "asset": asset or {}, "intel": intel or {}},
+            )
+            return task.to_dict()
+
     checkpoint_conn = None
     if database.startswith(("postgresql://", "postgresql+psycopg2://", "postgresql+psycopg://")):
         dsn = (
@@ -140,6 +161,7 @@ def build_app(
         # 记忆节点默认接上：从 cases 表召回同租户相似终态案件，
         # 注入审批上下文与审计链；只读，不改变决策路径
         memory=CaseMemory(store),
+        investigator=investigator,
     )
     runtime = LangGraphRuntime(graph)
     service = TriageService(

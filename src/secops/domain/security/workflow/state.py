@@ -11,6 +11,8 @@ class TriageState(TypedDict, total=False):
     case_id: str
     tenant_id: str
     alert: dict[str, Any]
+    # 意图路由结论（intent/route/confidence/reason），只作建议，不改决策分支
+    routing: dict[str, Any]
 
     # 中间结果
     asset: dict[str, Any]

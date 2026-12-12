@@ -7,6 +7,7 @@ from typing import Any, Iterator
 
 from secops.platform.audit import AuditChain
 from secops.agent.guardrails.cancellation import CancelRegistry, RunCancelled
+from secops.agent.routing import route_alert, routing_enabled
 from secops.platform.models import CaseStatus, utcnow
 from secops.agent.runtime.port import AgentRuntime, RunResult
 from secops.platform.store import Store
@@ -30,12 +31,16 @@ class TriageService:
 
     @staticmethod
     def _payload(case_id: str, tenant_id: str, alert: dict[str, Any]) -> dict[str, Any]:
-        return {
+        payload = {
             "case_id": case_id,
             "tenant_id": tenant_id,
             "alert": alert,
             "tools": [],
         }
+        # 路由只作建议写进 state；默认开启，SECOPS_ROUTING=0 可关
+        if routing_enabled():
+            payload["routing"] = route_alert(alert).to_dict()
+        return payload
 
     def _mark_cancelled(self, case_id: str, reason: str) -> None:
         self._store.set_status(case_id, CaseStatus.CANCELLED.value)

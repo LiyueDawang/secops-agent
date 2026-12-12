@@ -40,6 +40,7 @@ def build_triage_graph(
     guard: Any = None,
     knowledge: Any = None,
     memory: Any = None,
+    investigator: Any = None,
 ):
     """装配九节点图并 compile(checkpointer)。
 
@@ -54,6 +55,7 @@ def build_triage_graph(
         classifier=classifier,
         knowledge=knowledge,
         memory=memory,
+        investigator=investigator,
     )
     if guard is not None:
         nodes = {name: guard.wrap_node(name, fn) for name, fn in nodes.items()}
