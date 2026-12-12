@@ -1,13 +1,20 @@
 """SQLAlchemy 存储：开发用 SQLite，生产用 Postgres。
 
-三张表职责不变：
-    cases          业务状态
-    action_ledger  副作用幂等台账
-    audit_events   哈希链审计
+三类核心表的职责（P1 起）：
+    cases          业务状态（案件 + 告警原文）
+    action_ledger  副作用幂等台账（at-most-once 的落点）
+    audit_events   哈希链审计（全局一条链）
 
-同一套实现跑两种库：SQLite 用 `sqlite:///path`，Postgres 用
-`postgresql+psycopg2://user:pass@host:port/db`。DDL 由 Alembic 管，
-`create_schema=True` 只是给测试/本地开发省事。
+后加的支撑表：findings/controls/remediation_tasks（合规）、runs/run_steps（轨迹与用量）、
+case_queue（持久化队列）、run_events（SSE 事件回放）、users（认证）。
+
+设计取舍：
+- 用 SQLAlchemy Core（表达式语言）而不是 ORM：事务边界/幂等点看得见；
+- 同一套实现跑两种库：upsert 走 `on_conflict_do_update`，方言差异用
+  `_insert_for(conn)` 分流；DDL 由 Alembic 管，`create_schema=True` 只给
+  测试/本地开发省事；
+- 进程内 `_lock` 只串行化本进程写操作；跨进程互斥靠 Postgres advisory lock
+  （`case_lock`），SQLite 退回进程内锁。
 """
 
 from __future__ import annotations
@@ -45,12 +52,13 @@ from sqlalchemy.exc import IntegrityError
 from .compliance import catalog, map_control
 from .models import utcnow
 
+# 进程内案件锁：SQLite 没有 advisory lock，只能保证单进程内串行
 _LOCAL_LOCKS: dict[str, threading.Lock] = {}
 _LOCAL_LOCKS_GUARD = threading.Lock()
 
 
 class CaseBusy(RuntimeError):
-    """同一个案件已有 worker 在执行。"""
+    """同一个案件已有 worker/请求在执行（拿不到锁时抛）。"""
 
 metadata = MetaData()
 
@@ -209,7 +217,10 @@ users = Table(
 
 
 def normalize_url(target: str) -> str:
-    """本地路径 → sqlite URL；已经是 URL 的原样返回。"""
+    """本地路径 → sqlite URL；已经是 URL 的原样返回。
+
+    这样同一入口既能收 `data/x.db`（开发）也能收 `postgresql+psycopg2://...`。
+    """
     if "://" in target:
         return target
     path = Path(target).expanduser().resolve()
@@ -218,6 +229,7 @@ def normalize_url(target: str) -> str:
 
 
 def _insert_for(conn):
+    """按方言选 insert 构造器：两边都支持 on_conflict_do_update/nothing。"""
     if conn.dialect.name == "postgresql":
         return pg_insert
     if conn.dialect.name == "sqlite":
@@ -226,6 +238,13 @@ def _insert_for(conn):
 
 
 class Store:
+    """唯一的数据访问层：业务表、台账、审计链、队列、轨迹、用户。
+
+    调用方（service/API/worker）只依赖这里的方法，不直接拼 SQL；
+    这样加表/换方言只改这一层。所有写操作持进程内 RLock，跨进程
+    互斥由调用方用 `case_lock()` 兜底。
+    """
+
     def __init__(self, target: str, create_schema: bool = True) -> None:
         self.url = normalize_url(target)
         connect_args = (
@@ -246,7 +265,11 @@ class Store:
         self._lock = threading.RLock()
 
     def _ensure_columns(self) -> None:
-        """老库补列：create_all 不会 ALTER 已存在的表。"""
+        """老库补列：create_all 不会 ALTER 已存在的表。
+
+        只做加法（不删列/不改类型），保证测试/开发库能从旧版本平滑升级；
+        正式迁移仍以 Alembic 为准。
+        """
         inspector = inspect(self._engine)
         if "findings" in inspector.get_table_names():
             columns = {column["name"] for column in inspector.get_columns("findings")}
@@ -287,7 +310,14 @@ class Store:
 
     @contextmanager
     def case_lock(self, case_id: str):
-        """跨进程案件锁：Postgres advisory lock；SQLite 退回进程内锁。"""
+        """跨进程案件锁：Postgres advisory lock；SQLite 退回进程内锁。
+
+        为什么用 advisory lock 而不是 SELECT FOR UPDATE：锁跟着连接走，
+        不需要额外的锁表；`hashtext(case_id)` 把字符串压成 int key。
+        non-blocking 获取（try_lock）：拿不到直接抛 CaseBusy，
+        调用方（API/worker）返回 409 或跳过，不排队等待。
+        SQLite 场景没有跨进程锁，退化为进程内 dict[case_id] -> Lock。
+        """
         if self.dialect == "postgresql":
             raw = self._engine.raw_connection()
             acquired = False
@@ -301,6 +331,7 @@ class Store:
                     raise CaseBusy(f"案件 {case_id} 正在被另一个 worker 处理")
                 yield
             finally:
+                # 无论正常结束还是异常，都要释放锁（连接可能已断，忽略错误）
                 if acquired:
                     with raw.cursor() as cursor:
                         cursor.execute(
@@ -335,6 +366,11 @@ class Store:
         status: str = "new",
         severity: str | None = None,
     ) -> None:
+        """建案或更新状态/严重度；alert 原文只在新插入时写，不覆盖。
+
+        冲突时只更新 status/severity/updated_at：告警原文是证据，
+        重投/重放不应改写它。
+        """
         values = {
             "case_id": case_id,
             "tenant_id": tenant_id,
@@ -356,6 +392,7 @@ class Store:
             conn.execute(stmt)
 
     def set_status(self, case_id: str, status: str, severity: str | None = None) -> None:
+        """只改状态（可选 severity），专用于节点/审批流转。"""
         values: dict[str, Any] = {"status": status, "updated_at": utcnow()}
         if severity is not None:
             values["severity"] = severity
@@ -458,7 +495,12 @@ class Store:
     def reserve_action(
         self, idem_key: str, case_id: str, action: dict[str, Any]
     ) -> bool:
-        """抢占动作；先占位再执行，保证 at-most-once。"""
+        """抢占动作；先占位再执行，保证 at-most-once。
+
+        用主键冲突当互斥：同一 idem_key 第二次调用插入失败 → 返回 False，
+        调用方（工具层）直接返回 duplicate，不执行副作用。
+        代价是崩溃时可能"占了位没执行"（at-most-once 的已知边界）。
+        """
         try:
             with self._lock, self._engine.begin() as conn:
                 conn.execute(
@@ -477,6 +519,7 @@ class Store:
             return False
 
     def finish_action(self, idem_key: str, result: dict[str, Any]) -> None:
+        """执行完成后回填结果（成功或失败都写，台账才是完整证据）。"""
         with self._lock, self._engine.begin() as conn:
             conn.execute(
                 update(action_ledger)
@@ -485,6 +528,7 @@ class Store:
             )
 
     def action_count(self, case_id: str | None = None) -> int:
+        """动作数：可按案件过滤（幂等测试/审批台统计用）。"""
         stmt = select(func.count()).select_from(action_ledger)
         if case_id is not None:
             stmt = stmt.where(action_ledger.c.case_id == case_id)
@@ -492,6 +536,7 @@ class Store:
             return int(conn.execute(stmt).scalar_one())
 
     def count_actions(self, tenant_id: str | None = None) -> int:
+        """按租户统计动作数：台账 join cases 取 tenant 过滤。"""
         stmt = select(func.count()).select_from(
             action_ledger.join(cases, action_ledger.c.case_id == cases.c.case_id)
         )
@@ -501,6 +546,7 @@ class Store:
             return int(conn.execute(stmt).scalar_one())
 
     def action_entries(self, case_id: str | None = None) -> list[dict[str, Any]]:
+        """台账明细（result JSON 已解析），按创建时间正序。"""
         stmt = select(action_ledger)
         if case_id is not None:
             stmt = stmt.where(action_ledger.c.case_id == case_id)
@@ -540,6 +586,11 @@ class Store:
         idem_key: str | None,
         created_at: str,
     ) -> None:
+        """插入一条审计事件；哈希计算在 AuditChain 里，这里只落库。
+
+        seq 唯一 + idem_key 唯一：重放时由 AuditChain 先查 idem_key，
+        这里再加一道数据库约束兜底。
+        """
         with self._lock, self._engine.begin() as conn:
             conn.execute(
                 audit_events.insert().values(
@@ -555,6 +606,7 @@ class Store:
             )
 
     def audit_rows(self) -> list[dict[str, Any]]:
+        """整条链按 seq 正序（verify() 逐条重算哈希用）。"""
         with self._engine.connect() as conn:
             rows = conn.execute(
                 select(audit_events).order_by(audit_events.c.seq)
@@ -578,6 +630,10 @@ class Store:
     # -- compliance findings ---------------------------------------------
     @staticmethod
     def finding_key(tenant_id: str, host: str, policy: str, check_id: str) -> str:
+        """发现去重键：tenant+host+policy+check_id 的 SHA-1 前 24 位。
+
+        用哈希而不是拼接字符串：键长固定、可做主键；tenant 进键保证隔离。
+        """
         raw = f"{tenant_id}|{host}|{policy}|{check_id}".encode("utf-8")
         return hashlib.sha1(raw).hexdigest()[:24]
 
@@ -683,6 +739,11 @@ class Store:
         return self.get_finding(finding_key)
 
     def compliance_summary(self, tenant_id: str | None = None) -> dict[str, Any]:
+        """合规汇总：按状态/结果/严重度计数、框架覆盖、证据指纹。
+
+        证据指纹 = 所有 finding 的 (key,result,status,last_seen) 排序后 SHA-256：
+        外部审计时拿它可以确认"这份报告对应的数据快照没变"。
+        """
         stmt = select(findings)
         if tenant_id:
             stmt = stmt.where(findings.c.tenant_id == tenant_id)
@@ -717,6 +778,7 @@ class Store:
 
     # -- controls / remediation tasks ------------------------------------
     def seed_controls(self, items: list[dict[str, Any]] | None = None) -> None:
+        """写入/更新控制项目录（幂等 upsert）；API 启动时调用。"""
         items = items or catalog()
         with self._lock, self._engine.begin() as conn:
             for item in items:
@@ -780,6 +842,10 @@ class Store:
         return len(updates)
 
     def control_summary(self, tenant_id: str | None = None) -> dict[str, Any]:
+        """控制项覆盖：每个控制项的发现/失败/未关闭计数 + 未映射发现数。
+
+        映射是启发式（标题关键词），未映射的单独计数并明确"待人工确认"。
+        """
         stats: dict[str, dict[str, int]] = defaultdict(
             lambda: {"total": 0, "failed": 0, "open": 0}
         )
@@ -811,6 +877,11 @@ class Store:
         due_date: str,
         note: str = "",
     ) -> dict[str, Any]:
+        """派整改任务；同一 finding 只保留一个活跃任务（重复派发更新原任务）。
+
+        活跃定义为 open/in_progress；已 done/verified 的旧任务不复活，
+        新派发会新建一条，保留历史。
+        """
         if self.get_finding(finding_key, tenant_id=tenant_id) is None:
             raise ValueError("finding not found")
         now = utcnow()
@@ -900,6 +971,7 @@ class Store:
         return self.get_task(task_id, tenant_id)
 
     def task_summary(self, tenant_id: str | None = None) -> dict[str, Any]:
+        """任务汇总：按状态计数 + 逾期数（due_date < 今天且未完成）。"""
         tasks = self.list_tasks(tenant_id=tenant_id)
         today = date.today().isoformat()
         overdue = sum(
@@ -915,6 +987,7 @@ class Store:
 
     # -- run traces -------------------------------------------------------
     def start_run(self, run_id: str, tenant_id: str, case_id: str) -> None:
+        """开一次运行（幂等：同一 run_id 重复调用不重置已有统计）。"""
         with self._lock, self._engine.begin() as conn:
             stmt = _insert_for(conn)(runs).values(
                 run_id=run_id,
@@ -933,6 +1006,7 @@ class Store:
             )
 
     def mark_run(self, run_id: str, status: str, error: str | None = None) -> None:
+        """只改运行状态（waiting_approval/budget_exceeded 等中间态）。"""
         values: dict[str, Any] = {"status": status}
         if error:
             values["error"] = error[:2000]
@@ -953,6 +1027,12 @@ class Store:
         total_tokens: int = 0,
         cost_usd: float = 0.0,
     ) -> None:
+        """追加一个节点 step，并把 token/成本累加到 runs 汇总。
+
+        为什么先查 max(seq) 再 +1：SQLite/PG 都没有跨方言的"行内自增序号"，
+        进程内锁 + 串行写入已经足够（同一 run 不会并发写）。
+        summary/error 截断到 4000/2000 字符，避免异常栈把行撑爆。
+        """
         with self._lock, self._engine.begin() as conn:
             current = conn.execute(
                 select(func.coalesce(func.max(run_steps.c.seq), 0)).where(
@@ -1046,6 +1126,11 @@ class Store:
     def enqueue_case(
         self, case_id: str, tenant_id: str, alert: dict[str, Any]
     ) -> dict[str, Any]:
+        """入队一个案件（幂等：同一 case_id 重复入队返回原 job）。
+
+        案件已存在（已跑过）则拒绝；队列行保存 alert 原文，
+        worker 消费时不再依赖调用方进程。
+        """
         if self.get_case(case_id) is not None:
             raise ValueError(f"case {case_id} 已存在")
         job_id = uuid.uuid4().hex[:12]
@@ -1079,6 +1164,12 @@ class Store:
         return dict(row._mapping) if row else None
 
     def claim_case_job(self, worker_id: str) -> dict[str, Any] | None:
+        """认领一个 queued job，条件更新 + 重试 5 次解决并发抢占。
+
+        条件 `status=queued` 让并发的两个 worker 只有一个能 update 成功
+        （rowcount=1）；失败的那个重试拿下一个 job。claim 后若崩溃，
+        job 会停在 running——已知边界，生产要加 lease/超时回收。
+        """
         now = utcnow()
         with self._lock, self._engine.begin() as conn:
             for _ in range(5):
@@ -1136,6 +1227,10 @@ class Store:
 
     # -- run events -------------------------------------------------------
     def publish_run_event(self, run_id: str, event: dict[str, Any]) -> dict[str, Any]:
+        """把 SSE 事件落表，返回带自增 id 的事件（客户端用 id 做 Last-Event-ID）。
+
+        先落库再推流：进程内不维护广播缓存，断线/多客户端都靠表回放。
+        """
         now = utcnow()
         with self._lock, self._engine.begin() as conn:
             current = conn.execute(
@@ -1164,6 +1259,7 @@ class Store:
     def list_run_events(
         self, run_id: str, after_id: int = 0, limit: int = 1000
     ) -> list[dict[str, Any]]:
+        """按自增 id 增量拉事件：after_id 即客户端断点，天然支持重连。"""
         with self._engine.connect() as conn:
             rows = conn.execute(
                 select(run_events)
