@@ -33,6 +33,9 @@
 - compose 的 db 端口是 **55434**，本地 `start-postgres.ps1` 是 **55432**；测试/演示别混用。
 - `scripts/create-user.cmd` 不支持 `--database`（全局参数要在子命令前）；用 Postgres 时直接跑 `python -m secops.platform.auth.cli --database ... create-user ...`。
 - 含中文的 `.ps1` 必须存 **UTF-8 BOM**（5.1 会按 ANSI 误读、字符串"未闭合"）；新写脚本后先在 5.1 下 `PSParser::Tokenize` 验证 `parse_errors=0`。
+- UI 改动不要只看接口返回：用 Edge headless + CDP（`--headless=new --remote-debugging-port=9335`）注入 `localStorage.secops.token` 后截图，并收集 `Runtime.exceptionThrown`；截图存 `docs/workbench-*.png`。端口先做健康检查——本机 8790 被其它服务占用，返回的 `/health` 不是我们的（用 8899/9335）。
+- 写前端前先用 TestClient 打印真实响应字段，不要按假设渲染：本次审计页"0 事件"其实是**哈希链只记终态/审批结果**，不是接口坏了；空态要写清语义。
+- 静态页/JS 无构建：改完用 `node --check` 验语法；StaticFiles 直接读磁盘，CSS/JS 改动不需要重启 API。
 
 ## 测试与验收
 - 加测试后必须**重新数**：`pytest --collect-only` 或 junitxml 汇总；不要按"新增 N 个"心算（本次按 225 写文档，实际 224），README/acceptance/对照表要一起改。

@@ -134,6 +134,12 @@ class TaskPatch(BaseModel):
     note: str | None = None
 
 
+class EvalIn(BaseModel):
+    """工作台触发评测：agent / heldout_v2 / heldout_v3 / retrieval / retrieval_rrf / rag / sft。"""
+
+    name: str = Field(pattern=r"^(agent|heldout_v2|heldout_v3|retrieval|retrieval_rrf|rag|sft)$")
+
+
 # 状态白名单：路由层先拒绝非法值，避免写库后才发现
 FINDING_STATUSES = {"open", "acknowledged", "risk_accepted", "fixed"}
 TASK_STATUSES = {"open", "in_progress", "done", "verified"}
@@ -326,6 +332,11 @@ def create_app(
     # -- 页面 -------------------------------------------------------------
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
+        """一站式工作台（可视化所有能力）；经典审批台保留在 /classic。"""
+        return FileResponse(STATIC_DIR / "workbench.html")
+
+    @app.get("/classic", include_in_schema=False)
+    def classic_index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
     @app.get("/login", include_in_schema=False)
@@ -427,6 +438,100 @@ def create_app(
             "actions": ctx.store.count_actions(user.tenant_id),
             "findings": summary["total"],
         }
+
+    # -- 工作台聚合 -------------------------------------------------------
+    @app.get("/api/dashboard")
+    def dashboard(user: CurrentUser = Depends(require_user)) -> dict[str, Any]:
+        """工作台总览：案件/审批/动作/合规 + 审计链 + token/成本 + 最近运行。"""
+        runs = ctx.store.list_runs(tenant_id=user.tenant_id, limit=1000)
+        audit_ok, audit_error = ctx.core.auditor.verify()
+        events = ctx.core.auditor.events()
+        return {
+            "cases": ctx.store.count_cases(tenant_id=user.tenant_id),
+            "pending": ctx.store.count_cases(
+                "awaiting_approval", tenant_id=user.tenant_id
+            ),
+            "actions": ctx.store.count_actions(user.tenant_id),
+            "findings": ctx.store.compliance_summary(user.tenant_id)["total"],
+            "audit": {
+                "ok": audit_ok,
+                "error": audit_error,
+                "events": len(events),
+            },
+            "usage": {
+                "runs": len(runs),
+                "tokens": sum(int(run.get("total_tokens") or 0) for run in runs),
+                "cost_usd": round(
+                    sum(float(run.get("cost_usd") or 0) for run in runs), 6
+                ),
+            },
+            "recent_runs": runs[:5],
+        }
+
+    @app.get("/api/knowledge/search")
+    def knowledge_search(
+        q: str = Query(min_length=1),
+        top_k: int = Query(default=3, ge=1, le=10),
+        mode: str | None = Query(default=None),
+        user: CurrentUser = Depends(require_user),
+    ) -> dict[str, Any]:
+        """知识库检索（工作台用）：返回命中与 score_parts，便于画评分条。"""
+        kb = ctx.core.knowledge
+        if kb is None:
+            raise HTTPException(status_code=503, detail="知识库未装配")
+        hits = kb.search(q, top_k=top_k, **({"mode": mode} if mode else {}))
+        return {"query": q, "mode": mode or "hybrid", "hits": hits}
+
+    @app.post("/api/eval/run")
+    def run_eval(
+        body: EvalIn,
+        user: CurrentUser = Depends(require_roles("admin", "analyst")),
+    ) -> dict[str, Any]:
+        """工作台一键评测：同步跑小数据集并返回报告（结果是实跑，不是缓存）。"""
+        root = Path(__file__).resolve().parents[4]
+        name = body.name
+        if name in ("agent", "heldout_v2", "heldout_v3"):
+            from secops.agent.eval.agent import load_tasks, run_tasks
+
+            files = {
+                "agent": "eval/tasks/agent_tasks.jsonl",
+                "heldout_v2": "eval/tasks/heldout_v2_tasks.jsonl",
+                "heldout_v3": "eval/tasks/heldout_v3_tasks.jsonl",
+            }
+            return run_tasks(load_tasks(root / files[name]))
+        if name in ("retrieval", "retrieval_rrf"):
+            from secops.agent.eval.retrieval import evaluate, load_queries
+            from secops.agent.rag import load_default
+
+            queries = load_queries(root / "eval/retrieval_tasks.jsonl")
+            fusion = "rrf" if name.endswith("rrf") else "linear"
+            return evaluate(
+                load_default(),
+                queries,
+                fusion=fusion,
+                expand=name.endswith("rrf"),
+            )
+        if name == "rag":
+            from secops.agent.eval.rag import load_tasks
+            from secops.agent.eval.rag_metrics import evaluate_rag
+            from secops.agent.rag import load_default
+
+            return evaluate_rag(
+                load_tasks(root / "eval/rag_eval_tasks.jsonl"),
+                load_default().search,
+            )
+        from secops.agent.eval.sft_data import build_dataset
+
+        return build_dataset(
+            root / "eval/tasks/agent_tasks.jsonl",
+            root / "data/sft",
+            [
+                root / "eval/tasks/heldout_tasks.jsonl",
+                root / "eval/tasks/heldout_v2_tasks.jsonl",
+                root / "eval/tasks/heldout_v3_tasks.jsonl",
+                root / "eval/rag_eval_tasks.jsonl",
+            ],
+        )
 
     # -- 案件 -------------------------------------------------------------
     @app.post("/api/cases")
@@ -605,16 +710,6 @@ def create_app(
         user: CurrentUser = Depends(require_roles("admin", "analyst")),
     ) -> dict[str, Any]:
         """协作式取消：只置取消标志，节点边界生效；没有活动运行则 409。"""
-        _case_for(case_id, user)
-        if not ctx.core.cancels.request(case_id):
-            raise HTTPException(status_code=409, detail="没有正在运行的任务可取消")
-        return {"cancelled": True, "case_id": case_id}
-
-    @app.post("/api/cases/{case_id}/cancel")
-    def cancel_case(
-        case_id: str,
-        user: CurrentUser = Depends(require_roles("admin", "analyst")),
-    ) -> dict[str, Any]:
         _case_for(case_id, user)
         if not ctx.core.cancels.request(case_id):
             raise HTTPException(status_code=409, detail="没有正在运行的任务可取消")

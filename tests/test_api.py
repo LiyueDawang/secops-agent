@@ -51,6 +51,28 @@ def test_health_and_index(client):
     page = client.get("/")
     assert page.status_code == 200
     assert "SecOps 审批台" in page.text
+    assert "Agent 工作台" in page.text  # 首页已是可视化工作台
+    assert client.get("/classic").status_code == 200
+
+
+def test_dashboard_and_knowledge_search(client):
+    """工作台聚合接口与知识库检索（画评分条依赖 score_parts）。"""
+    dashboard = client.get("/api/dashboard").json()
+    for key in ("cases", "pending", "actions", "findings", "audit", "usage", "recent_runs"):
+        assert key in dashboard
+    assert dashboard["audit"]["ok"] is True
+
+    hits = client.get("/api/knowledge/search", params={"q": "ssh 暴力破解"}).json()["hits"]
+    assert hits
+    assert {"doc_id", "title", "score"} <= set(hits[0])
+
+
+def test_eval_endpoint_runs_retrieval(client):
+    """一键评测是真跑：22 条检索 query，返回三路指标。"""
+    report = client.post("/api/eval/run", json={"name": "retrieval"}).json()
+    assert report["total"] == 22
+    assert {"bm25", "vector", "hybrid"} <= set(report["modes"])
+    assert 0.0 <= report["modes"]["hybrid"]["hit@1"] <= 1.0
 
 
 def test_create_low_case_is_closed(client):

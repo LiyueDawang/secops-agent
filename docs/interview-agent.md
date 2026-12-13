@@ -13,9 +13,11 @@
 “我做一个安全运营的多 Agent 执行系统。模型只负责判断，能不能执行由网关决定：
 高危动作在图里 interrupt 等人批，批完从检查点恢复；工具走 MCP，必须带审批令牌；
 副作用用幂等台账保证 at-most-once；每次调用写哈希链审计；离线评测覆盖分类、严重度和动作。
-现在是 224 个用例（220 通过、4 个外部服务按需跑），实验室 324 条真实告警跑通。
+现在是 226 个用例（222 通过、4 个外部服务按需跑），实验室 324 条真实告警跑通。
 图之外还有上下文工程、意图路由、ReAct 循环、A2A 核心子集 + 真实 HTTP 五端点、MinerU 解析适配、
-Milvus/pgvector/memory 三种向量后端、prompt registry 和 SFT 数据管道。”
+Milvus/pgvector/memory 三种向量后端、prompt registry 和 SFT 数据管道。
+另外做了一个一站式可视化工作台（总览/案件/审批/A2A/知识库/评测/审计/轨迹），
+SSE 直播执行、SVG 节点时间线、审批上下文与 A2A 状态机都能现场点开看。”
 
 ---
 
@@ -214,7 +216,7 @@ cancel 对审批态任务也能生效（置 cancelled 并写审计）。
 
 - 基于 LangGraph 实现可恢复的 Agent 编排：审批中断/恢复、检查点续跑、节点重放幂等。
 - 设计 MCP 工具网关：HMAC 审批令牌绑定案件/工具/目标，高危动作 at-most-once。
-- 落地离线评测：分类 P/R、严重度、动作、规则映射与覆盖率，224 个用例（220 通过 + 4 外部服务按需跳过）。
+- 落地离线评测：分类 P/R、严重度、动作、规则映射与覆盖率，226 个用例（222 通过 + 4 外部服务按需跳过）。
 - 建 15 条 Agent 回归 + 三轮盲测：v1 13/15 抓两个缺口，v2/v3 均 15/15。
 - 实现 token/成本入 trace 与单次运行预算：超预算在节点边界中止，规则版为 0。
 - 实现离线 RAG：BM25 + 512 维哈希向量 + 线性 rerank，命中结果进入处置计划与审批摘要。
@@ -227,6 +229,7 @@ cancel 对审批态任务也能生效（置 cancelled 并写审计）。
 - 实现 A2A 核心子集：AgentCard/Task 生命周期/Message-Artifact/显式 handoff，并暴露真实 HTTP 五端点（input-required/resume/cancel），接入调查子图。
 - 实现 MinerU 解析适配 + 上传安全管道 + 50 条 RAG 评估集（context precision/recall）。
 - 实现向量库抽象（memory/pgvector/Milvus）与 LLM provider 抽象、prompt registry、SFT 数据管道（不训练）。
+- 实现一站式可视化工作台：9 个标签页覆盖案件/审批/A2A/RAG/评测/审计/轨迹，SSE 直播 + SVG 执行图/状态机，纯静态无构建。
 - 实现 LLM 计费校准 CLI：真实 DeepSeek 3 次 51 tokens/$0.000016，分诊 classify 255 tokens/$0.000116。
 - 实现 SSE 流式节点事件与协作式取消：取消在节点边界生效，审计留痕，不硬杀线程。
 - 实现 Postgres checkpointer + 持久化队列 + 跨 worker 案件锁（pg advisory lock）。
@@ -240,4 +243,5 @@ cancel 对审批态任务也能生效（置 cancelled 并写审计）。
 - “我们生产环境……”——没有生产，别编。
 - “多 Agent 自主协作”——现在不是，别把节点说成自治 agent。
 - “准确率 100%”——种子标注推出来的 1.0，主动说明偏乐观。
+
 

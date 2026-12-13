@@ -45,6 +45,7 @@ class App:
     _checkpoint_conn: Any
     tool_client: Any = None
     cancels: Any = None
+    knowledge: Any = None
 
     def close(self) -> None:
         if self.tool_client is not None:
@@ -178,4 +179,5 @@ def build_app(
         _checkpoint_conn=checkpoint_conn,
         tool_client=tool_client,
         cancels=cancels,
+        knowledge=kb,
     )

@@ -29,7 +29,8 @@ P8.7：ReAct 循环（步数上限/重复动作检测/显式终止原因）+ 工
 P8.8：A2A 核心子集（AgentCard/Task 生命周期/Message-Artifact/显式 handoff）+ 调查子图；
 P8.9：MinerU 解析适配 + 上传安全管道 + 50 条 RAG 评估集（context precision/recall）；
 P8.10：向量库抽象（memory/pgvector/Milvus）、LLM provider 抽象、prompt registry、SFT 数据管道（不训练）；
-P8.11：A2A 真实 HTTP 服务（五端点 + input-required/resume/cancel，ADR-0015）。
+P8.11：A2A 真实 HTTP 服务（五端点 + input-required/resume/cancel，ADR-0015）；
+P8.12：一站式可视化工作台（总览/案件/审批/A2A/知识库/评测/合规/审计/轨迹，SSE 直播 + SVG 执行图）。
 
 这个项目不是“能演示”，而是先验证三个企业级约束：
 
@@ -37,7 +38,7 @@ P8.11：A2A 真实 HTTP 服务（五端点 + input-required/resume/cancel，ADR-
 2. **动作只能执行一次**（进程崩了、消息重投都不能重复隔离主机）；
 3. **每一步都有可验真的审计**（改一条、删一条都能查出来）。
 
-> 当前状态：**224 用例，220 通过 + 4 个外部服务测试按 env 跳过**（11 分诊 + 18 接入 + 3 评测 + 9 API + 9 认证 + 6 MCP + 4 合规 + 4 轨迹 + 2 Agent 评测 + 3 盲测 + 3 策略修复 + 3 用量 + 5 知识库 + 3 计费校准 + 2 检索评测 + 4 embedding + 3 队列 + 2 SSE + 2 OTel + 4 MCP-Guard + 9 Postgres + 7 切块 + 7 RRF/query扩展 + 5 记忆 + 1 分层检查 + 6 上下文 + 9 路由 + 8 ReAct + 7 工具失败 + 8 prompt/provider + 11 解析 + 4 RAG 指标 + 9 向量后端 + 12 A2A + 12 A2A HTTP + 4 调查子图 + 5 SFT）；两进程演示跑通；容器版 Wazuh 实验室跑通 324 条真实告警；盲测 v1 13/15 抓缺口，v2/v3 均 15/15；Postgres checkpointer、跨 worker 锁/队列、bge-m3 1024 维 + pgvector、SSE 重连、Jaeger span、compose、MCP-Guard G1-G5、RRF 融合（22 条 query Hit@1 1.0）、历史案件记忆注入、上下文工程、意图路由、ReAct、A2A 核心子集 + 真实 HTTP 五端点、MinerU 适配、Milvus 后端均已验证。
+> 当前状态：**226 用例，222 通过 + 4 个外部服务测试按 env 跳过**（11 分诊 + 18 接入 + 3 评测 + 11 API + 9 认证 + 6 MCP + 4 合规 + 4 轨迹 + 2 Agent 评测 + 3 盲测 + 3 策略修复 + 3 用量 + 5 知识库 + 3 计费校准 + 2 检索评测 + 4 embedding + 3 队列 + 2 SSE + 2 OTel + 4 MCP-Guard + 9 Postgres + 7 切块 + 7 RRF/query扩展 + 5 记忆 + 1 分层检查 + 6 上下文 + 9 路由 + 8 ReAct + 7 工具失败 + 8 prompt/provider + 11 解析 + 4 RAG 指标 + 9 向量后端 + 12 A2A + 12 A2A HTTP + 4 调查子图 + 5 SFT）；两进程演示跑通；容器版 Wazuh 实验室跑通 324 条真实告警；盲测 v1 13/15 抓缺口，v2/v3 均 15/15；Postgres checkpointer、跨 worker 锁/队列、bge-m3 1024 维 + pgvector、SSE 重连、Jaeger span、compose、MCP-Guard G1-G5、RRF 融合（22 条 query Hit@1 1.0）、历史案件记忆注入、上下文工程、意图路由、ReAct、A2A 核心子集 + 真实 HTTP 五端点、MinerU 适配、Milvus 后端、可视化工作台均已验证。
 
 ---
 
@@ -75,6 +76,24 @@ $env:UV_CACHE_DIR = "$PWD\.uv-cache"
 .\.venv\Scripts\python.exe demo.py --audit
 .\.venv\Scripts\python.exe demo.py --cases
 ```
+
+可视化工作台（推荐先看这个）：
+
+```powershell
+scripts\create-user.cmd --username admin --role admin --tenant t1 --password "Passw0rd!"
+scripts\run-api.cmd
+# 浏览器打开 http://127.0.0.1:8788/  → 总览/案件/审批/A2A/知识库/评测/合规/审计/轨迹
+# 经典审批台保留在 http://127.0.0.1:8788/classic
+```
+
+工作台截图（2026-12-13 实跑，数据来自本地 DB）：
+
+![工作台总览](docs/workbench-overview.png)
+![案件与 SSE 执行图](docs/workbench-cases-ssh.png)
+![审批上下文](docs/workbench-approvals.png)
+![A2A 任务状态机](docs/workbench-a2a.png)
+![知识库检索评分](docs/workbench-rag.png)
+![一键评测](docs/workbench-eval.png)
 
 `--case ssh` 与 `--case ssh --approve` 是**两个独立进程**，中间不共享内存。
 能恢复，靠的是 LangGraph 的 SQLite checkpointer，不是“程序还挂着”。
@@ -156,6 +175,7 @@ secops-agent/
 │       ├── migrations/          # Alembic 0001–0008
 │       ├── auth/                # passwords/tokens/deps/cli
 │       └── api/                 # FastAPI app/static/sweep/main
+│           └── static/          # workbench.html/css/js（工作台）+ 经典页面
 ├── docs/
 │   ├── interview-agent.md       # Agent 岗叙事 + 高频问答
 │   ├── 面试题对照表.md / 理论速记.md / 开发方案-v2.md / baseline-2026-12-12.md
@@ -168,7 +188,7 @@ secops-agent/
 │   └── rag_eval_tasks.jsonl     # 50 条 RAG 评估集
 ├── lab/                         # Wazuh 靶场（docker + VM 版）与数据集
 ├── scripts/                     # create-user / run-api / start-postgres / check_layering / render_architecture
-└── tests/                       # 210 用例（见 §4 分项）
+└── tests/                       # 226 用例（见 §4 分项）
 ```
 
 ---
@@ -224,6 +244,7 @@ A2A 12 个测试（`tests/test_a2a.py`）：Card、Message/Artifact、Task 生�
 A2A HTTP 12 个测试（`tests/test_a2a_http.py`）：agent card、创建/查询、input-required、resume 批准/拒绝、cancel、幂等、404/400/409、租户隔离、client-server loopback。
 调查子图 4 个测试（`tests/test_investigation.py`）：ReAct 取证、高风险结论、handoff artifact、主链开关。
 SFT 5 个测试（`tests/test_sft_data.py`）：样本结构、泄漏拦截、稳定划分、统计、数据集落盘。
+工作台 2 个测试（`tests/test_api.py`）：首页/经典页、dashboard+知识库检索、`/api/eval/run` 真跑检索。
 记忆 5 个测试（`tests/test_memory.py`）：rule/host/src_ip 任一匹配召回、非终态与跨租户过滤、注入审批卡片与 plan、注入审计链、无先例为空。
 切块 7 个测试（`tests/test_chunking.py`）：句子切分、尺寸/重叠/偏移、超长句硬切、段落合并、标题路径、父子块挂载、auto 策略。
 RRF/query扩展 7 个测试（`tests/test_rrf.py`）：RRF 分数累加、扩展确定性、词片段不误匹配、RRF 模式 top 命中与 score_parts、扩展后同义词命中、linear 模式回归、未知 fusion 报错。
@@ -1058,6 +1079,32 @@ artifact 写入 `plan.investigation`；子图失败降级人工，不阻塞主�
 - 实测：15 条黄金任务 → train 13 / dev 1 / test 1（样本小，仅演示管道）。
 - 测试：`tests/test_sft_data.py`（5 个）。
 
+### 7.30 可视化工作台（P8.12）
+
+`/` 是一站式工作台（`platform/api/static/workbench.{html,css,js}`），纯静态、无构建步骤；
+所有操作走真实 API，`/classic` 保留旧审批台。
+
+| 标签 | 能做什么 | 证据 |
+|---|---|---|
+| 总览 | 案件/待审批/动作/合规/token/成本 + 审计链 + 最近运行；一键演示低危/高危/FIM | `/api/dashboard` |
+| 案件与执行 | 建案（同步或 SSE 直播）、9 节点 SVG 执行图、节点耗时/摘要、案件列表 | `/api/cases*`、`/api/runs/{id}` |
+| 审批 | 待审批卡片：动作/风险/运行手册/历史先例/**上下文 kept/dropped 与预算**；批准/拒绝/置超时 | `/api/approvals` |
+| A2A 协作 | Agent Card、建 task、状态机（含 input-required）、resume/cancel、artifact JSON | `/tasks` 五端点 |
+| 知识库 RAG | 检索 + 命中评分条（bm25/vector/exact 的 score_parts） | `/api/knowledge/search` |
+| 评测 | 黄金/v2/v3/检索/检索 RRF/RAG 50/SFT 一键真跑，指标卡片 + 原始 JSON | `/api/eval/run` |
+| 合规 | 发现、控制项覆盖、整改任务 | `/api/compliance/*` |
+| 审计 | 一键校验哈希链 + 可见事件（只记终态/审批结果，空态有说明） | `/api/audit/verify` |
+| 轨迹 | 运行列表 + 节点时间线 | `/api/runs` |
+
+实现要点：
+- **SSE 直播**用 `fetch + ReadableStream`（能带 Bearer 头），节点事件实时推进 SVG 图；
+- 执行图/状态机/评分条都是内联 SVG + CSS，不引入前端框架，离线可用；
+- `HEADLESS` 截图验证脚本（Edge CDP）在 `data/_shot.js`（一次性，不提交），
+  截图存 `docs/workbench-*.png`，README §1 直接引用。
+
+边界：工作台是**演示/答辩界面**，鉴权沿用 JWT + 租户；评测接口仅 admin/analyst 可调，
+同步执行（小数据集），不是异步任务系统。
+
 ---
 
 ## 8. 明确没做的
@@ -1099,6 +1146,7 @@ artifact 写入 `plan.investigation`；子图失败降级人工，不阻塞主�
 | A2A 核心子集 + 调查子图 handoff | ✅ 已完成 |
 | A2A 真实 HTTP 五端点（input-required/resume/cancel） | ✅ 已完成（演示级鉴权，见 ADR-0015） |
 | prompt registry / provider 抽象 / SFT 数据管道 | ✅ 已完成 |
+| 可视化工作台（总览/案件/审批/A2A/RAG/评测/审计/轨迹） | ✅ 已完成（`/`，`/classic` 为旧台） |
 | 神经 embedding / pgvector | ✅ 已完成（nomic 768 + bge-m3 1024） |
 | 多语言 embedding | ✅ 已完成；训练过的 reranker 未做 |
 | 真实 LLM 计费校准（需提供 API key） | ✅ 已完成（DeepSeek 实测） |
@@ -1115,6 +1163,7 @@ artifact 写入 `plan.investigation`；子图失败降级人工，不阻塞主�
 - pydantic 2.14.4 / pytest 9.2.0
 - 可选依赖：`pypdf`（轻量 PDF 解析）、`pymilvus`（Milvus 后端）；未安装时对应测试/路径按 env skip
 - 全量依赖见 `requirements.lock.txt`
+
 
 
 

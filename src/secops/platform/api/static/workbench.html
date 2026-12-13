@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SecOps 审批台 · Agent 工作台</title>
+  <link rel="stylesheet" href="/static/workbench.css" />
+</head>
+<body>
+  <div id="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">S</div>
+        <div>
+          <div class="brand-name">SecOps</div>
+          <div class="brand-sub">Agent 工作台</div>
+        </div>
+      </div>
+      <nav id="nav">
+        <button class="nav-item active" data-tab="dashboard"><span>◈</span>总览</button>
+        <button class="nav-item" data-tab="cases"><span>▣</span>案件与执行</button>
+        <button class="nav-item" data-tab="approvals"><span>⚑</span>审批</button>
+        <button class="nav-item" data-tab="a2a"><span>⇄</span>A2A 协作</button>
+        <button class="nav-item" data-tab="rag"><span>⌕</span>知识库 RAG</button>
+        <button class="nav-item" data-tab="eval"><span>◎</span>评测</button>
+        <button class="nav-item" data-tab="compliance"><span>✓</span>合规</button>
+        <button class="nav-item" data-tab="audit"><span>⛓</span>审计</button>
+        <button class="nav-item" data-tab="runs"><span>◷</span>轨迹</button>
+      </nav>
+      <div class="sidebar-foot">
+        <a class="link" href="/compliance" target="_blank">合规台 ↗</a>
+        <a class="link" href="/runs" target="_blank">轨迹页 ↗</a>
+        <a class="link" href="/classic" target="_blank">经典审批台 ↗</a>
+        <div class="who">
+          <span id="whoUser">-</span><span class="dot">·</span><span id="whoRole">-</span>
+        </div>
+        <button class="btn ghost small" id="logout">退出</button>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle">总览</h1>
+          <p class="subtitle" id="pageSub">Agent 执行层的实时状态与入口</p>
+        </div>
+        <div class="top-actions">
+          <span class="pill" id="auditPill">审计链 —</span>
+          <button class="btn ghost small" id="refresh">刷新</button>
+        </div>
+      </header>
+
+      <!-- 总览 -->
+      <section class="tab active" id="tab-dashboard">
+        <div class="cards" id="dashCards"></div>
+        <div class="grid two">
+          <div class="panel">
+            <div class="panel-head"><h2>最近运行</h2><span class="hint">节点耗时 / 状态 / token</span></div>
+            <div id="dashRuns" class="list"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>一键演示</h2><span class="hint">创建后自动直播执行</span></div>
+            <div class="quick">
+              <button class="btn primary" data-demo="low">低危：自动关单</button>
+              <button class="btn danger" data-demo="ssh">高危：停在审批</button>
+              <button class="btn warn" data-demo="fim">FIM：转调查</button>
+            </div>
+            <div class="hint" style="margin-top:12px">
+              高危案件会进入「审批」页；上下文证据、运行手册、历史先例都在那里。
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 案件与执行 -->
+      <section class="tab" id="tab-cases">
+        <div class="grid two">
+          <div class="panel">
+            <div class="panel-head"><h2>创建告警</h2><span class="hint">同步跑图或 SSE 直播</span></div>
+            <form id="caseForm" class="form">
+              <label>规则
+                <select name="rule">
+                  <option value="ssh_bruteforce">ssh_bruteforce</option>
+                  <option value="fim_tamper">fim_tamper</option>
+                  <option value="port_scan_internal">port_scan_internal</option>
+                  <option value="web_scan">web_scan</option>
+                  <option value="failed_logon">failed_logon</option>
+                  <option value="unknown">unknown</option>
+                </select>
+              </label>
+              <label>主机 <input name="host" value="web-01" required /></label>
+              <label>源 IP <input name="src_ip" value="203.0.113.5" /></label>
+              <label>严重度提示
+                <select name="severity_hint">
+                  <option value="high">high</option>
+                  <option value="medium">medium</option>
+                  <option value="low">low</option>
+                  <option value="critical">critical</option>
+                </select>
+              </label>
+              <label>聚合次数 <input name="frequency" type="number" value="8" min="0" /></label>
+              <label>模式
+                <select name="mode">
+                  <option value="live">SSE 直播（推荐）</option>
+                  <option value="sync">同步返回</option>
+                </select>
+              </label>
+              <button class="btn primary" type="submit">创建并执行</button>
+            </form>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>执行图</h2><span class="hint" id="graphHint">等待案件…</span></div>
+            <div id="graph" class="graph"></div>
+            <div id="caseDetail" class="detail"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>案件列表</h2><span class="hint">点击查看快照与轨迹</span></div>
+          <div id="caseList" class="list"></div>
+        </div>
+      </section>
+
+      <!-- 审批 -->
+      <section class="tab" id="tab-approvals">
+        <div class="panel">
+          <div class="panel-head"><h2>待审批</h2><span class="hint">上下文工程：证据 pinned，可裁项有摘要</span></div>
+          <div id="approvalList" class="cards"></div>
+        </div>
+      </section>
+
+      <!-- A2A -->
+      <section class="tab" id="tab-a2a">
+        <div class="grid two">
+          <div class="panel">
+            <div class="panel-head"><h2>Agent Card</h2><span class="hint">/.well-known/agent-card.json</span></div>
+            <pre id="a2aCard" class="code">加载中…</pre>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>新建 A2A 任务</h2><span class="hint">task_id = case_id</span></div>
+            <form id="a2aForm" class="form">
+              <label>规则 <input name="rule" value="ssh_bruteforce" /></label>
+              <label>主机 <input name="host" value="web-01" /></label>
+              <label>源 IP <input name="src_ip" value="203.0.113.5" /></label>
+              <button class="btn primary" type="submit">创建 task</button>
+            </form>
+            <div class="row">
+              <input id="a2aTaskInput" placeholder="输入 task_id 查询" />
+              <button class="btn ghost" id="a2aLoad">查询</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>任务状态</h2><span class="hint" id="a2aHint">尚未创建</span></div>
+          <div id="a2aMachine" class="machine"></div>
+          <div class="row" id="a2aActions" style="display:none; margin: 6px 0 10px">
+            <button class="btn primary" id="a2aResume">批准并 resume</button>
+            <button class="btn danger" id="a2aCancel">取消 task</button>
+          </div>
+          <div id="a2aDetail" class="detail"></div>
+        </div>
+      </section>
+
+      <!-- RAG -->
+      <section class="tab" id="tab-rag">
+        <div class="panel">
+          <div class="panel-head"><h2>知识库检索</h2><span class="hint">BM25 + 向量 + exact-tag；score_parts 可解释</span></div>
+          <form id="ragForm" class="row">
+            <input name="q" placeholder="例如：ssh 暴力破解 封禁" required />
+            <select name="mode">
+              <option value="">hybrid（默认）</option>
+              <option value="bm25">bm25</option>
+              <option value="vector">vector</option>
+            </select>
+            <button class="btn primary" type="submit">检索</button>
+          </form>
+          <div id="ragResults" class="list"></div>
+        </div>
+      </section>
+
+      <!-- 评测 -->
+      <section class="tab" id="tab-eval">
+        <div class="panel">
+          <div class="panel-head"><h2>一键评测</h2><span class="hint">同步跑真实数据集，结果来自本次执行</span></div>
+          <div class="quick" id="evalButtons">
+            <button class="btn" data-eval="agent">黄金任务 15</button>
+            <button class="btn" data-eval="heldout_v2">盲测 v2 15</button>
+            <button class="btn" data-eval="heldout_v3">盲测 v3 15</button>
+            <button class="btn" data-eval="retrieval">检索 22（linear）</button>
+            <button class="btn" data-eval="retrieval_rrf">检索 22（RRF+扩展）</button>
+            <button class="btn" data-eval="rag">RAG 50 条</button>
+            <button class="btn" data-eval="sft">SFT 数据管道</button>
+          </div>
+          <div id="evalResult" class="detail"></div>
+        </div>
+      </section>
+
+      <!-- 合规 -->
+      <section class="tab" id="tab-compliance">
+        <div class="cards" id="complianceCards"></div>
+        <div class="grid two">
+          <div class="panel">
+            <div class="panel-head"><h2>发现</h2><span class="hint">最近 20 条</span></div>
+            <div id="findingList" class="list"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>控制项 / 整改任务</h2><span class="hint">覆盖与逾期</span></div>
+            <div id="controlList" class="list"></div>
+            <div id="taskList" class="list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 审计 -->
+      <section class="tab" id="tab-audit">
+        <div class="panel">
+          <div class="panel-head"><h2>哈希链审计</h2><span class="hint">改内容/删中间行可检出</span></div>
+          <div class="row"><button class="btn primary" id="auditVerify">校验审计链</button><span id="auditResult" class="hint"></span></div>
+          <div id="auditEvents" class="list"></div>
+        </div>
+      </section>
+
+      <!-- 轨迹 -->
+      <section class="tab" id="tab-runs">
+        <div class="grid two">
+          <div class="panel">
+            <div class="panel-head"><h2>运行列表</h2><span class="hint">点击加载节点时间线</span></div>
+            <div id="runList" class="list"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>节点时间线</h2><span class="hint" id="runHint">未选择</span></div>
+            <div id="runGraph" class="graph"></div>
+            <div id="runSteps" class="detail"></div>
+          </div>
+        </div>
+      </section>
+
+      <div id="toast" class="toast"></div>
+    </main>
+  </div>
+  <script src="/static/workbench.js"></script>
+</body>
+</html>
