@@ -4,9 +4,27 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "secops-agent"
-version = "0.1.0"
-description = "企业安全运营多智能体 · P1 垂直切片 spike：LangGraph 分诊图 + 可替换 AgentRuntime"
-requires-python = ">=3.11"
+version = "0.3.0"
+description = "可恢复、可审计、可评测的 AI Agent 执行层：LangGraph + MCP + 人工审批 + RAG + A2A + 可视化工作台"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "LiyueDawang" }]
+requires-python = ">=3.12"
+keywords = [
+  "ai-agent", "agent-orchestration", "langgraph", "mcp", "llm",
+  "rag", "human-in-the-loop", "a2a", "security-operations", "python",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Framework :: FastAPI",
+  "Topic :: Security",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
   "langgraph>=0.2",
   "langgraph-checkpoint-sqlite>=2.0",
@@ -26,13 +44,25 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "httpx>=0.27"]
+dev = ["pytest>=8", "httpx>=0.27", "build>=1.2"]
+rag = ["pypdf>=5.0", "pymilvus>=2.4"]
+
+[project.urls]
+Homepage = "https://github.com/LiyueDawang/secops-agent"
+Repository = "https://github.com/LiyueDawang/secops-agent"
+Issues = "https://github.com/LiyueDawang/secops-agent/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-secops = ["platform/api/static/*.html", "agent/rag/*.jsonl"]
+secops = [
+  "platform/api/static/*.html",
+  "platform/api/static/*.css",
+  "platform/api/static/*.js",
+  "agent/rag/*.jsonl",
+  "platform/migrations/versions/*.py",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

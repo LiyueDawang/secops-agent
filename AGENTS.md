@@ -17,7 +17,7 @@
   10. `src/secops/agent/tools/client.py`（stdio 客户端）
   11. `src/secops/agent/tools/guard.py`（Guard 适配/fail-closed）
   12. `src/secops/platform/worker.py`（队列 worker）
-- 修改任何图节点/状态字段时，同步检查：state.py 字段注释、nodes.py 节点 docstring、graph.py 边注释、README §2/§3/§4/§7 对应小节、interview-agent.md 与面试题对照表.md 里的引用。
+- 修改任何图节点/状态字段时，同步检查：state.py 字段注释、nodes.py 节点 docstring、graph.py 边注释、README §2/§3/§4/§7 对应小节、interview-agent.md 里的引用。
 - **依赖方向检查**：`python scripts/check_layering.py` 按 AST **直接 import** 判定，不追传递依赖；`agent/`、`platform/` 不得直接 import `domain/`，装配根是唯一白名单；0 违规才算过。
 
 ## 分层与重构（本次踩坑）
@@ -53,3 +53,4 @@
 - 可选能力开关（默认关闭/离线可用）：`SECOPS_CONTEXT_BUDGET`、`SECOPS_ROUTING=0`、`SECOPS_INVESTIGATION=1`、`SECOPS_MINERU_URL`、`SECOPS_VECTOR_STORE=milvus` + `SECOPS_MILVUS_URI`。
 - 验收/基线命令与数字：`docs/acceptance-20261212.md`、`docs/baseline-2026-12-12.md`。
 - 跑 `SECOPS_TEST_POSTGRES` 前必须起 Docker Desktop；Ollama 未启动时 embedding 测试按 env skip。
+

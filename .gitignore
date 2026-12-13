@@ -1,6 +1,7 @@
 # Python
 __pycache__/
 *.py[cod]
+*$py.class
 .venv/
 .uv-cache/
 .pytest_cache/
@@ -8,12 +9,32 @@ __pycache__/
 pytest-of-*/
 *.egg-info/
 
-# pip 中断残留的临时目录 / 编辑器配置
-pip-*/
+# 编辑器 / pip 中断残留
 .idea/
+pip-*/
 
-# 运行期数据（SQLite / 检查点）
+# 运行期数据（SQLite / 检查点 / 上传文件）
 data/
 *.db
 *.db-wal
 *.db-shm
+*.sqlite3
+
+# 密钥与环境变量（保留示例文件）
+.env
+.env.*
+!.env.example
+
+# 构建 / 测试 / 覆盖率产物
+*.log
+.coverage
+htmlcov/
+dist/
+build/
+*.whl
+.ruff_cache/
+.mypy_cache/
+
+# 操作系统
+.DS_Store
+Thumbs.db

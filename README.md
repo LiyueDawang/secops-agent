@@ -1,5 +1,15 @@
 # secops-agent · 安全运营多智能体
 
+[![CI](https://github.com/LiyueDawang/secops-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/LiyueDawang/secops-agent/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue.svg)](pyproject.toml)
+
+> **TL;DR (English)** — A resumable, auditable and evaluable AI agent execution layer:
+> LangGraph orchestration, MCP tool gateway, human-in-the-loop approval with interrupt/resume,
+> idempotent action ledger, hash-chain audit, RAG, A2A core subset, and a visual workbench.
+> Security operations is the landing scenario; the agent layer is the reusable core.
+> 226 test cases (222 passing, 4 skipped when external services are unavailable).
+
 > **定位：可恢复、可审计、可评测的 AI Agent 执行层**，安全运营是落地场景。
 > 架构：`agent/`（编排/工具/记忆/RAG/评测/护栏/可观测/LLM）→ `domain/security/`（接入/分诊/合规/域工具）→ `platform/`（存储/审计/API/认证/迁移），依赖单向。
 
@@ -38,13 +48,15 @@ P8.12：一站式可视化工作台（总览/案件/审批/A2A/知识库/评测/
 2. **动作只能执行一次**（进程崩了、消息重投都不能重复隔离主机）；
 3. **每一步都有可验真的审计**（改一条、删一条都能查出来）。
 
+> 安全用途声明：本项目用于防御性安全运营演示与教学；`lab/` 下的攻击脚本只能在自建隔离靶场运行，不要对未授权目标使用。
+
 > 当前状态：**226 用例，222 通过 + 4 个外部服务测试按 env 跳过**（11 分诊 + 18 接入 + 3 评测 + 11 API + 9 认证 + 6 MCP + 4 合规 + 4 轨迹 + 2 Agent 评测 + 3 盲测 + 3 策略修复 + 3 用量 + 5 知识库 + 3 计费校准 + 2 检索评测 + 4 embedding + 3 队列 + 2 SSE + 2 OTel + 4 MCP-Guard + 9 Postgres + 7 切块 + 7 RRF/query扩展 + 5 记忆 + 1 分层检查 + 6 上下文 + 9 路由 + 8 ReAct + 7 工具失败 + 8 prompt/provider + 11 解析 + 4 RAG 指标 + 9 向量后端 + 12 A2A + 12 A2A HTTP + 4 调查子图 + 5 SFT）；两进程演示跑通；容器版 Wazuh 实验室跑通 324 条真实告警；盲测 v1 13/15 抓缺口，v2/v3 均 15/15；Postgres checkpointer、跨 worker 锁/队列、bge-m3 1024 维 + pgvector、SSE 重连、Jaeger span、compose、MCP-Guard G1-G5、RRF 融合（22 条 query Hit@1 1.0）、历史案件记忆注入、上下文工程、意图路由、ReAct、A2A 核心子集 + 真实 HTTP 五端点、MinerU 适配、Milvus 后端、可视化工作台均已验证。
 
 ---
 
 ## 1. 跑起来
 
-本机已建好 `.venv`（Python 3.12.14）。从零开始：
+需要 Python 3.12+（本地验证 3.12.14）。从零开始：
 
 ```powershell
 cd secops-agent
@@ -177,9 +189,9 @@ secops-agent/
 │       └── api/                 # FastAPI app/static/sweep/main
 │           └── static/          # workbench.html/css/js（工作台）+ 经典页面
 ├── docs/
-│   ├── interview-agent.md       # Agent 岗叙事 + 高频问答
-│   ├── 面试题对照表.md / 理论速记.md / 开发方案-v2.md / baseline-2026-12-12.md
-│   ├── adr/0001–0014            # 架构决策记录
+│   ├── interview-agent.md       # 项目叙事 + 常见问答
+│   ├── 开发方案-v2.md / baseline-2026-12-12.md
+│   ├── adr/                     # 架构决策记录（0001–0015）
 │   └── 架构图-v2.png / spike-report.md / lab-run-20261207.md
 ├── eval/
 │   ├── tasks/agent_tasks.jsonl  # 15 条黄金任务
@@ -898,9 +910,10 @@ docker compose exec -T app python -m secops.platform.auth.cli `
 启用 MCP-Guard（需先构建它的镜像）：
 
 ```powershell
-cd D:\deepseek-harness\default-workspace\repo\backend
+# 假设 mcp-guard 仓库与本项目同级克隆；按你的实际路径调整
+cd ..\mcp-guard
 docker build -t mcp-guard-api:p8 .
-cd D:\deepseek-harness\AI-agent-project\secops-agent
+cd ..\secops-agent
 $env:SECOPS_MCP_GUARD_URL="http://mcp-guard:8000"
 docker compose --profile guard up -d app mcp-guard
 ```
@@ -1164,6 +1177,8 @@ artifact 写入 `plan.investigation`；子图失败降级人工，不阻塞主�
 - 可选依赖：`pypdf`（轻量 PDF 解析）、`pymilvus`（Milvus 后端）；未安装时对应测试/路径按 env skip
 - 全量依赖见 `requirements.lock.txt`
 
+## 联系方式 / Contact
 
-
+- GitHub: [@LiyueDawang](https://github.com/LiyueDawang)
+- Email: [102646537@qq.com](mailto:102646537@qq.com)
 
