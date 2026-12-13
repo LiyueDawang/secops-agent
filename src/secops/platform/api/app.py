@@ -333,24 +333,24 @@ def create_app(
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
         """一站式工作台（可视化所有能力）；经典审批台保留在 /classic。"""
-        return FileResponse(STATIC_DIR / "workbench.html")
+        return FileResponse(STATIC_DIR / "workbench.html", headers={"Cache-Control": "no-store"})
 
     @app.get("/classic", include_in_schema=False)
     def classic_index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-store"})
 
     @app.get("/login", include_in_schema=False)
     def login_page() -> FileResponse:
-        return FileResponse(STATIC_DIR / "login.html")
+        return FileResponse(STATIC_DIR / "login.html", headers={"Cache-Control": "no-store"})
 
     @app.get("/compliance", include_in_schema=False)
     def compliance_page() -> FileResponse:
-        return FileResponse(STATIC_DIR / "compliance.html")
+        return FileResponse(STATIC_DIR / "compliance.html", headers={"Cache-Control": "no-store"})
 
     @app.get("/health")
     def health() -> dict[str, Any]:
         """存活探针：不依赖 DB，容器编排用。"""
-        return {"status": "ok"}
+        return {"status": "ok", "ui": "workbench", "version": "2.3"}
 
     # -- 认证 -------------------------------------------------------------
     @app.post("/api/auth/login")
@@ -1028,7 +1028,7 @@ def create_app(
     # -- 运行轨迹 ---------------------------------------------------------
     @app.get("/runs", include_in_schema=False)
     def runs_page() -> FileResponse:
-        return FileResponse(STATIC_DIR / "runs.html")
+        return FileResponse(STATIC_DIR / "runs.html", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/runs")
     def list_runs(
@@ -1068,3 +1068,5 @@ def create_app(
         }
 
     return app
+
+
