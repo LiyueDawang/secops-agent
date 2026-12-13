@@ -164,6 +164,31 @@ class TriageService:
     def cancel(self, case_id: str) -> bool:
         return self._cancels.request(case_id)
 
+    def cancel_task(self, case_id: str) -> bool:
+        """外部（A2A/控制台）取消：运行中协作式取消；审批态直接置 cancelled。
+
+        为什么审批态要单独处理：图停在 interrupt 时没有活动运行，
+        协作式取消没有事件可置；但业务上"取消一个等审批的案件"是合法操作。
+        取消后案件状态不再是 awaiting_approval，后续 decide 会被 API/A2A 的
+        状态检查拒绝（不会把已取消的案件又执行掉）。
+        """
+        if self._cancels.request(case_id):
+            return True
+        case = self._store.get_case(case_id)
+        if case is None or case["status"] in (
+            CaseStatus.CLOSED.value,
+            CaseStatus.CONTAINED.value,
+            CaseStatus.REJECTED.value,
+            CaseStatus.TIMEOUT.value,
+            CaseStatus.CANCELLED.value,
+        ):
+            return False
+        snapshot = self._runtime.snapshot(case_id)
+        if snapshot.status != "interrupted":
+            return False
+        self._mark_cancelled(case_id, "A2A 取消")
+        return True
+
     def decide(
         self,
         case_id: str,

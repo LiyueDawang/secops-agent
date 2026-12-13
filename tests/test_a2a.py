@@ -57,6 +57,27 @@ def test_task_fail_sets_error():
     assert task.error == "tool down"
 
 
+def test_task_input_required_round_trip():
+    task = Task("t3", "ctx", "investigate.case")
+    task.start()
+    task.need_input()
+    assert task.state == "input-required"
+    task.resume_work()
+    assert task.state == "working"
+    task.complete()
+    assert task.state == COMPLETED
+
+
+def test_task_cancel_from_input_required_is_terminal():
+    task = Task("t4", "ctx", "investigate.case")
+    task.start()
+    task.need_input()
+    task.cancel()
+    assert task.state == "cancelled"
+    task.complete()
+    assert task.state == "cancelled"  # 终态不可逆
+
+
 def test_handoff_success_attaches_artifact():
     contract = HandoffContract()
     contract.register("investigate.case", lambda payload: {"conclusion": "ok"})

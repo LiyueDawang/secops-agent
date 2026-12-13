@@ -17,10 +17,12 @@ from typing import Any
 
 SUBMITTED = "submitted"
 WORKING = "working"
+INPUT_REQUIRED = "input-required"
 COMPLETED = "completed"
 FAILED = "failed"
+CANCELLED = "cancelled"
 
-TERMINAL_STATES = {COMPLETED, FAILED}
+TERMINAL_STATES = {COMPLETED, FAILED, CANCELLED}
 PART_TYPES = {"text", "data"}
 
 
@@ -152,6 +154,19 @@ class Task:
             return
         self.state = WORKING
 
+    def need_input(self) -> None:
+        """进入 input-required：等待人工审批/补充信息（对应图里的 interrupt）。"""
+        if self.state in TERMINAL_STATES or self.state == INPUT_REQUIRED:
+            return
+        if self.state != WORKING:
+            raise A2AError(f"非法状态迁移: {self.state} → {INPUT_REQUIRED}")
+        self.state = INPUT_REQUIRED
+
+    def resume_work(self) -> None:
+        """人工结论回来后恢复为 working（再由执行器推进到终态）。"""
+        if self.state == INPUT_REQUIRED:
+            self.state = WORKING
+
     def complete(self, artifacts: list[Artifact] | None = None) -> None:
         if self.state in TERMINAL_STATES:
             return  # 幂等：重复完成不改变终态
@@ -165,6 +180,12 @@ class Task:
             return
         self.error = error
         self.state = FAILED
+
+    def cancel(self) -> None:
+        """取消：submitted/working/input-required 都可以直接取消；终态幂等。"""
+        if self.state in TERMINAL_STATES:
+            return
+        self.state = CANCELLED
 
     @property
     def terminal(self) -> bool:

@@ -28,7 +28,8 @@ P8.6：docker compose 一键部署（app + pgvector + Jaeger）；
 P8.7：ReAct 循环（步数上限/重复动作检测/显式终止原因）+ 工具失败分类与重试矩阵；
 P8.8：A2A 核心子集（AgentCard/Task 生命周期/Message-Artifact/显式 handoff）+ 调查子图；
 P8.9：MinerU 解析适配 + 上传安全管道 + 50 条 RAG 评估集（context precision/recall）；
-P8.10：向量库抽象（memory/pgvector/Milvus）、LLM provider 抽象、prompt registry、SFT 数据管道（不训练）。
+P8.10：向量库抽象（memory/pgvector/Milvus）、LLM provider 抽象、prompt registry、SFT 数据管道（不训练）；
+P8.11：A2A 真实 HTTP 服务（五端点 + input-required/resume/cancel，ADR-0015）。
 
 这个项目不是“能演示”，而是先验证三个企业级约束：
 
@@ -36,7 +37,7 @@ P8.10：向量库抽象（memory/pgvector/Milvus）、LLM provider 抽象、prom
 2. **动作只能执行一次**（进程崩了、消息重投都不能重复隔离主机）；
 3. **每一步都有可验真的审计**（改一条、删一条都能查出来）。
 
-> 当前状态：**210 用例，206 通过 + 4 个外部服务测试按 env 跳过**（11 分诊 + 18 接入 + 3 评测 + 9 API + 9 认证 + 6 MCP + 4 合规 + 4 轨迹 + 2 Agent 评测 + 3 盲测 + 3 策略修复 + 3 用量 + 5 知识库 + 3 计费校准 + 2 检索评测 + 4 embedding + 3 队列 + 2 SSE + 2 OTel + 4 MCP-Guard + 9 Postgres + 7 切块 + 7 RRF/query扩展 + 5 记忆 + 1 分层检查 + 6 上下文 + 9 路由 + 8 ReAct + 7 工具失败 + 8 prompt/provider + 11 解析 + 4 RAG 指标 + 9 向量后端 + 10 A2A + 4 调查子图 + 5 SFT）；两进程演示跑通；容器版 Wazuh 实验室跑通 324 条真实告警；盲测 v1 13/15 抓缺口，v2/v3 均 15/15；Postgres checkpointer、跨 worker 锁/队列、bge-m3 1024 维 + pgvector、SSE 重连、Jaeger span、compose、MCP-Guard G1-G5、RRF 融合（22 条 query Hit@1 1.0）、历史案件记忆注入、上下文工程、意图路由、ReAct、A2A handoff、MinerU 适配、Milvus 后端均已验证。
+> 当前状态：**224 用例，220 通过 + 4 个外部服务测试按 env 跳过**（11 分诊 + 18 接入 + 3 评测 + 9 API + 9 认证 + 6 MCP + 4 合规 + 4 轨迹 + 2 Agent 评测 + 3 盲测 + 3 策略修复 + 3 用量 + 5 知识库 + 3 计费校准 + 2 检索评测 + 4 embedding + 3 队列 + 2 SSE + 2 OTel + 4 MCP-Guard + 9 Postgres + 7 切块 + 7 RRF/query扩展 + 5 记忆 + 1 分层检查 + 6 上下文 + 9 路由 + 8 ReAct + 7 工具失败 + 8 prompt/provider + 11 解析 + 4 RAG 指标 + 9 向量后端 + 12 A2A + 12 A2A HTTP + 4 调查子图 + 5 SFT）；两进程演示跑通；容器版 Wazuh 实验室跑通 324 条真实告警；盲测 v1 13/15 抓缺口，v2/v3 均 15/15；Postgres checkpointer、跨 worker 锁/队列、bge-m3 1024 维 + pgvector、SSE 重连、Jaeger span、compose、MCP-Guard G1-G5、RRF 融合（22 条 query Hit@1 1.0）、历史案件记忆注入、上下文工程、意图路由、ReAct、A2A 核心子集 + 真实 HTTP 五端点、MinerU 适配、Milvus 后端均已验证。
 
 ---
 
@@ -113,6 +114,8 @@ demo.py / (P2 的 FastAPI)
   结果进 `plan.context` 与审批卡片；
 - **A2A handoff + investigation**：`SECOPS_INVESTIGATION=1` 时 investigate 决策
   委托调查子图（ReAct 取证），artifact 写入 `plan.investigation`，失败降级不阻塞主链；
+- **A2A HTTP**：`agent/a2a` 暴露五个端点（agent-card / tasks / tasks/{id} / resume / cancel），
+  `task_id = case_id`，高危任务停在 `input-required`，resume 后完成——可现场演示（`scripts/a2a-demo.ps1`）；
 - **tools/errors**：失败分类 + 重试矩阵，写工具重试不绕过幂等台账。
 
 ---
@@ -217,7 +220,8 @@ prompt/provider 8 个测试（`tests/test_prompts_providers.py`）：渲染、�
 解析 11 个测试（`tests/test_rag_parsing.py`）：txt/BOM、切块、白名单、大小上限、压缩包、空文件、MinerU 降级、截断、路径穿越、临时文件清理。
 RAG 指标 4 个测试（`tests/test_rag_metrics.py`）：precision/recall/coverage、Hit@k、50 条评估集完整性。
 向量后端 9 个测试（`tests/test_vector_backends.py`）：memory 读写/维度/注册表/未知后端/外部后端缺失；1 个真实 pgvector 集成按 env skip。
-A2A 10 个测试（`tests/test_a2a.py`）：Card、Message/Artifact、Task 生命周期、幂等、handoff 成功/未知 skill/异常、should_handoff。
+A2A 12 个测试（`tests/test_a2a.py`）：Card、Message/Artifact、Task 生命周期（含 input-required/cancel）、幂等、handoff 成功/未知 skill/异常、should_handoff。
+A2A HTTP 12 个测试（`tests/test_a2a_http.py`）：agent card、创建/查询、input-required、resume 批准/拒绝、cancel、幂等、404/400/409、租户隔离、client-server loopback。
 调查子图 4 个测试（`tests/test_investigation.py`）：ReAct 取证、高风险结论、handoff artifact、主链开关。
 SFT 5 个测试（`tests/test_sft_data.py`）：样本结构、泄漏拦截、稳定划分、统计、数据集落盘。
 记忆 5 个测试（`tests/test_memory.py`）：rule/host/src_ip 任一匹配召回、非终态与跨租户过滤、注入审批卡片与 plan、注入审计链、无先例为空。
@@ -1019,19 +1023,29 @@ Jaeger UI：http://127.0.0.1:16686
 配置缺失时抛 `VectorBackendUnavailable`，不静默降级。
 测试：`tests/test_vector_backends.py`（9，含 1 个按 env skip）。
 
-### 7.28 A2A 核心子集 + 调查子图（P8.8）
+### 7.28 A2A 核心子集 + 真实 HTTP + 调查子图（P8.8 + v2.2）
 
-`agent/a2a/` 实现四件（D7=B 边界）：
+`agent/a2a/` 实现核心子集，并暴露真实 HTTP 服务（五端点，ADR-0015 锁定）：
 
-1. AgentCard（技能 + 输入/输出 schema + 版本）；
-2. Task 生命周期 `submitted → working → completed/failed`（终态不可逆、幂等）；
-3. Message / Artifact（结构化 part，构造时校验）；
-4. 显式 handoff 契约（幂等、handler 异常落 failed、`should_handoff` 只对 investigate 生效）。
+| 端点 | 作用 |
+|---|---|
+| `GET /.well-known/agent-card.json`（`agent.json` 别名） | AgentCard（技能 + 输入/输出 schema + 版本） |
+| `POST /tasks` | 创建 task（`task_id = case_id`，幂等） |
+| `GET /tasks/{id}` | 查询状态/artifact；`input-required` 时带审批 payload |
+| `POST /tasks/{id}/resume` | 审批结论回传，恢复运行 |
+| `POST /tasks/{id}/cancel` | 运行中协作式取消；审批态置 `cancelled` + 审计 |
+
+状态机：`submitted → working ⇄ input-required → completed/failed/cancelled`。
+**不另起执行引擎**：executor 复用 `TriageService` 与同一 checkpointer，task 状态从
+cases/runs 派生；`task_id = case_id` 避免双状态源。本层不 import domain，由
+`platform/api` 注入 service/store。
 
 真实接入：`SECOPS_INVESTIGATION=1` 时 `decide=investigate` 调调查子图，
 artifact 写入 `plan.investigation`；子图失败降级人工，不阻塞主链。
-**明确不做**：服务发现、流式、鉴权、多 Agent 互操作、真实网络协议（见 ADR-0012）。
-测试：`tests/test_a2a.py`（10）+ `tests/test_investigation.py`（4）。
+**明确不做**：完整协议互操作（服务发现/流式/鉴权/完整错误码）、`task_id` 防越权设计
+（演示级 `X-Tenant-Id`，生产需 token/TLS，见 ADR-0015）。
+测试：`tests/test_a2a.py`（12）+ `tests/test_a2a_http.py`（13）；
+演示：`scripts/a2a-demo.ps1`。
 
 ### 7.29 SFT 数据管道（P8.10，不训练）
 
@@ -1054,7 +1068,7 @@ artifact 写入 `plan.investigation`；子图失败降级人工，不阻塞主�
 | 50 条真实告警的评测集 | P2 |
 | SSO/OIDC、MFA、token 吊销、登录审计 | P4 |
 | worker 崩溃后的 lease / 超时回收 | P8 |
-| A2A 完整协议（服务发现/流式/鉴权/跨组织互操作） | 不做（边界见 ADR-0012；核心子集已实现） |
+| A2A 完整协议互操作（服务发现/流式/鉴权/跨组织） | 不做（核心子集 + 真实 HTTP 五端点已实现，边界见 ADR-0015） |
 | MinerU 服务容器化部署 / 版面质量指标 | P9（解析适配器与降级已就绪） |
 | Milvus 分布式集群 / 多副本一致性 | 不做（单机 standalone 已验证） |
 | 真实 GPU 训练（SFT/LoRA） | 不做（数据管道 + 配置模板已就绪） |
@@ -1083,6 +1097,7 @@ artifact 写入 `plan.investigation`；子图失败降级人工，不阻塞主�
 | Milvus 向量后端 | ✅ 已完成（compose profile） |
 | 上下文工程 / 意图路由 / ReAct / 工具失败分类 | ✅ 已完成 |
 | A2A 核心子集 + 调查子图 handoff | ✅ 已完成 |
+| A2A 真实 HTTP 五端点（input-required/resume/cancel） | ✅ 已完成（演示级鉴权，见 ADR-0015） |
 | prompt registry / provider 抽象 / SFT 数据管道 | ✅ 已完成 |
 | 神经 embedding / pgvector | ✅ 已完成（nomic 768 + bge-m3 1024） |
 | 多语言 embedding | ✅ 已完成；训练过的 reranker 未做 |
@@ -1100,4 +1115,6 @@ artifact 写入 `plan.investigation`；子图失败降级人工，不阻塞主�
 - pydantic 2.14.4 / pytest 9.2.0
 - 可选依赖：`pypdf`（轻量 PDF 解析）、`pymilvus`（Milvus 后端）；未安装时对应测试/路径按 env skip
 - 全量依赖见 `requirements.lock.txt`
+
+
 

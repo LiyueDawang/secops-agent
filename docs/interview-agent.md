@@ -13,8 +13,8 @@
 “我做一个安全运营的多 Agent 执行系统。模型只负责判断，能不能执行由网关决定：
 高危动作在图里 interrupt 等人批，批完从检查点恢复；工具走 MCP，必须带审批令牌；
 副作用用幂等台账保证 at-most-once；每次调用写哈希链审计；离线评测覆盖分类、严重度和动作。
-现在是 210 个用例（206 通过、4 个外部服务按需跑），实验室 324 条真实告警跑通。
-图之外还有上下文工程、意图路由、ReAct 循环、A2A 核心子集、MinerU 解析适配、
+现在是 224 个用例（220 通过、4 个外部服务按需跑），实验室 324 条真实告警跑通。
+图之外还有上下文工程、意图路由、ReAct 循环、A2A 核心子集 + 真实 HTTP 五端点、MinerU 解析适配、
 Milvus/pgvector/memory 三种向量后端、prompt registry 和 SFT 数据管道。”
 
 ---
@@ -174,12 +174,14 @@ no_tool/planner_error，编排层据此降级或转人工。工具失败也分�
 
 ### Q15：A2A 你实现到什么程度？
 
-“只实现核心子集，边界钉死：AgentCard（技能+输入输出 schema）、Task 生命周期
-（submitted→working→completed/failed，终态不可逆、幂等）、Message/Artifact
-（结构化 part 可校验）、显式 handoff 契约（只对 investigate 决策生效）。
-不做服务发现、流式、鉴权、多 Agent 互操作——这些和‘可控执行层’关系弱，
-收益低于成本，我写进 ADR。真实接入是调查子图：ReAct 做 asset→ioc→结论，
-artifact 回主流程；子图失败降级人工，不阻塞主链。”
+“核心子集 + 真实 HTTP，不是完整协议互操作。五个端点：agent card、建 task、
+查状态、resume、cancel；`task_id = case_id`，状态从 cases/runs 派生，
+复用同一 checkpointer——不另起执行引擎、不建第二张任务表。
+高危任务会停在 `input-required`，resume 批准后 completed，拒绝则 failed；
+cancel 对审批态任务也能生效（置 cancelled 并写审计）。
+现场演示就是 `scripts/a2a-demo.ps1`：建 task → 查状态 → resume → 取消。
+明确不做：服务发现、流式 SSE、鉴权（演示级 X-Tenant-Id）、完整错误码、
+多 Agent 互操作——ADR-0015 写清了边界和回滚方式。”
 
 ### Q12：长期记忆怎么设计？
 
@@ -212,7 +214,7 @@ artifact 回主流程；子图失败降级人工，不阻塞主链。”
 
 - 基于 LangGraph 实现可恢复的 Agent 编排：审批中断/恢复、检查点续跑、节点重放幂等。
 - 设计 MCP 工具网关：HMAC 审批令牌绑定案件/工具/目标，高危动作 at-most-once。
-- 落地离线评测：分类 P/R、严重度、动作、规则映射与覆盖率，210 个用例（206 通过 + 4 外部服务按需跳过）。
+- 落地离线评测：分类 P/R、严重度、动作、规则映射与覆盖率，224 个用例（220 通过 + 4 外部服务按需跳过）。
 - 建 15 条 Agent 回归 + 三轮盲测：v1 13/15 抓两个缺口，v2/v3 均 15/15。
 - 实现 token/成本入 trace 与单次运行预算：超预算在节点边界中止，规则版为 0。
 - 实现离线 RAG：BM25 + 512 维哈希向量 + 线性 rerank，命中结果进入处置计划与审批摘要。
@@ -222,7 +224,7 @@ artifact 回主流程；子图失败降级人工，不阻塞主链。”
 - 实现上下文工程：token 预算裁剪 + 摘要 + 审批证据不可裁，超预算显式标记。
 - 实现意图路由：规则优先 + LLM 可选 + 低置信兜底，路由建议写入案件状态。
 - 实现 ReAct 循环与工具失败矩阵：max_steps/重复动作/显式终止原因；重试不绕过幂等台账。
-- 实现 A2A 核心子集：AgentCard/Task 生命周期/Message-Artifact/显式 handoff，接入调查子图。
+- 实现 A2A 核心子集：AgentCard/Task 生命周期/Message-Artifact/显式 handoff，并暴露真实 HTTP 五端点（input-required/resume/cancel），接入调查子图。
 - 实现 MinerU 解析适配 + 上传安全管道 + 50 条 RAG 评估集（context precision/recall）。
 - 实现向量库抽象（memory/pgvector/Milvus）与 LLM provider 抽象、prompt registry、SFT 数据管道（不训练）。
 - 实现 LLM 计费校准 CLI：真实 DeepSeek 3 次 51 tokens/$0.000016，分诊 classify 255 tokens/$0.000116。
@@ -238,3 +240,4 @@ artifact 回主流程；子图失败降级人工，不阻塞主链。”
 - “我们生产环境……”——没有生产，别编。
 - “多 Agent 自主协作”——现在不是，别把节点说成自治 agent。
 - “准确率 100%”——种子标注推出来的 1.0，主动说明偏乐观。
+

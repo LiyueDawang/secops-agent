@@ -308,6 +308,14 @@ def create_app(
     app.state.ctx = ctx
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+    # A2A 核心子集（D7=C）：真实 HTTP，根路径挂载；executor 复用同一 service/store，
+    # 不另起执行引擎；tenant 由 X-Tenant-Id 头传入（演示级鉴权，见 ADR-0015）
+    from secops.agent.a2a.executor import A2AExecutor
+    from secops.agent.a2a.server import build_a2a_router
+
+    executor = A2AExecutor(service=ctx.service, store=ctx.store)
+    app.include_router(build_a2a_router(executor))
+
     def _case_for(case_id: str, user: CurrentUser) -> dict[str, Any]:
         """取本租户案件；不存在或跨租户统一 404（不泄露存在性）。"""
         case = ctx.store.get_case(case_id, tenant_id=user.tenant_id)

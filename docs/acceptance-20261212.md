@@ -1,6 +1,6 @@
 # 验收记录（v2.1 · 2026-12-12）
 
-> 对应提交：`v4-release`（阶段 0–4 全部完成）
+> 对应提交：`v4-release`（v2.1 阶段 0–5）+ `v2.2-a2a-http`（A2A 真实 HTTP 增量）
 > 验收命令与原始产物见文末；所有数字来自本次实跑，不是估算。
 
 ## 1. 全量测试
@@ -65,8 +65,28 @@ docker compose --profile milvus config --quiet
 
 | 维度 | 基线（2026-12-12 早） | 现在 |
 |---|---|---|
-| 用例 | 128（125 通过 + 3 跳过） | 210（206 通过 + 4 跳过） |
+| 用例 | 128（125 通过 + 3 跳过） | 224（220 通过 + 4 跳过） |
 | 目录 | 平铺（agents/api/knowledge/...） | 三层（agent / domain / platform） |
 | 依赖检查 | 无 | AST 分层扫描 0 违规 |
 | Agent 能力 | 图 + 工具 + 记忆 + RAG | + 上下文/路由/ReAct/失败分类/A2A/解析/Milvus/prompt/provider/SFT |
 | 评测 | 分类 + Agent + 检索 | + RAG 50 条（precision/recall/coverage） |
+
+## 7. v2.2 增量验收（A2A 真实 HTTP）
+
+> 对应 tag：`v2.2-a2a-http`；ADR：`docs/adr/0015-a2a-http-server.md`。
+
+| 项 | 结果 |
+|---|---|
+| A2A 模块测试 | `tests/test_a2a.py` 12 + `tests/test_a2a_http.py` 12 = 24 通过 |
+| 端点 | agent-card / POST tasks / GET tasks/{id} / resume / cancel（五端点） |
+| 状态机 | `submitted → working ⇄ input-required → completed/failed/cancelled` |
+| 高危演示 | SSH task 停在 `input-required` → resume 批准 → `completed`（case contained，审计可验真） |
+| 取消 | 审批态任务 cancel → `cancelled`，审计写 `case_cancelled` |
+| 幂等/隔离 | 重复建 task 不重跑；跨租户 404；无 task 404；非法告警 400；非 input-required resume 409 |
+| demo | `scripts/a2a-demo.ps1` 五端点全部走通（已实跑） |
+| 全量回归 | 224 用例，220 通过 + 4 跳过，0 失败 |
+
+说明：这是 **REST 语义映射**，不是 A2A 线协议（spec 为 JSON-RPC + SSE）；
+鉴权为演示级 `X-Tenant-Id`，生产需 token/双向 TLS（ADR-0015 已写清）。
+Milvus 的真实容器验证按 v2.2 决策标为可延后（代码/测试已在，未在本机起服务）。
+

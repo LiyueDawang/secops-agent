@@ -268,9 +268,10 @@ def main() -> None:
         [
             ("A2A 任务状态机：", font(15, True), LAYER_RED, 24),
             ("submitted → working →（input-required = 审批）", font(14), NOTE_GRAY, 22),
-            ("→ completed / failed / canceled", font(14), NOTE_GRAY, 22),
+            ("→ completed / failed / cancelled", font(14), NOTE_GRAY, 22),
             ("幂等键 = taskId = case_id；contextId = tenant", font(14), NOTE_GRAY, 22),
-            ("（A2A 流式走 SSE；pushNotification 不做）", font(14), NOTE_GRAY, 22),
+            ("A2A：核心子集 + 真实 HTTP 五端点（流式/鉴权不做）", font(14), NOTE_GRAY, 22),
+            ("当前 triage 单专家挂在主 API 根路径；专家进程为目标形态", font(13), NOTE_GRAY, 22),
         ],
     )
 
